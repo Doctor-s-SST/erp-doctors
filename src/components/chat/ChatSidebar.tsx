@@ -1,6 +1,6 @@
 "use client"
 
-import { MessageSquare, Building2, Stethoscope } from "lucide-react"
+import { Building2, Stethoscope } from "lucide-react"
 
 interface Sala {
     ultimoUsuarioId: any

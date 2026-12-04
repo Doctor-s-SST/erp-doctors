@@ -26,7 +26,6 @@
 | relatórios | `sistema-filas/relatorios/*`, `src/app/api/relatorio*` |
 | indicadores | `analise-dados/*`, `api/indicadores*` |
 | ASO | `aso/*`, `lib/aso-assinatura.ts`, `api/enviar-asos-concluidos` |
-| status do atendimento no ASO | `aso/aso-pendente/hooks/useStatusAtendimentos.ts` |
 | GED | `FuncionarioModal.tsx`, `api/download-documento-ged` |
 | chat | `src/components/chat/*` |
 
@@ -122,6 +121,17 @@ Foram removidas páginas demonstrativas do template e seus componentes exclusivo
 Todas as rotas restantes de `(others-pages)` foram auditadas por referências e convenções do App Router. Os auxiliares de ASO (`components`, `hooks`, `types` e `utils`) possuem consumidores ativos e devem ser preservados. As pastas `(chart)`, `(forms)`, `(tables)`, `blank` e `calendar` estão vazias e não geram rotas nem artefatos no build.
 
 A limpeza removeu imports, variáveis e componentes locais comprovadamente sem uso nas configurações, assinatura de ASO e dashboard de atendimento. Os cabeçalhos ordenáveis que eram recriados durante a renderização passaram a ser funções de renderização, sem alterar filtros, ordenação ou a interface. Nenhum arquivo funcional foi excluído porque não foram encontrados arquivos-fonte órfãos com remoção segura.
+
+## Revisão geral em dezembro de 2026
+
+Revisão sem mudança de comportamento, telas ou regras. Banco, n8n e os débitos técnicos conhecidos ficaram fora.
+
+- **Arquivos órfãos removidos** (nenhum import os alcançava): gráficos antigos de `components/atendimento/dashboards/` (`Grafico*.tsx` e `chartConfig.ts`), `DeclaracaoPresenca.tsx`, `StatusAtendimentoBadge.tsx` e `useStatusAtendimentos.ts` do ASO (desligados desde a otimização das views), componentes do template (`ChartTab`, `form/Label`, `NotificationDropdown`, `tables/Pagination`, `ui/chart`, `ui/dropdown/DropdownItem`, `ui/modal/index`, `ui/sonner`, `ui/table/index`, `UserProfilePage`, `SidebarWidget`), hooks `useGoBack` e `useModal`, `lib/user.ts` e a declaração `jsvectormap.d.ts`.
+- **Dependências removidas** do `package.json`: `autoprefixer`, `canvas`, `dom-to-image-more`, `escpos`, `escpos-network`, `file-saver`, `html2canvas`, `html2pdf.js`, `iconv-lite`, `jspdf`, `jspdf-autotable`, `node-thermal-printer`, `puppeteer` (a declaração usa `puppeteer-core` com `@sparticuz/chromium`), `xlsx` (as planilhas usam `xlsx-js-style`), `@tailwindcss/forms`, `@types/date-fns` e `@types/react-transition-group`. Rode `npm install` (ou `npm ci`) para alinhar o `node_modules` local. O SVGR (`@svgr/webpack`, regras em `next.config.ts` e `src/svg.d.ts`) **deve ficar**: `src/icons/index.tsx` importa os `.svg` como componentes React (ícones da sidebar e de outras telas), e sem ele a interface quebra só em execução, não no build.
+- **Código morto**: imports, variáveis, estados e exports sem uso; blocos de código e JSX comentados.
+- **Segurança das dependências**: `next` e `eslint-config-next` atualizados de 16.2/16.0 para 16.5.0, corrigindo alertas do Next.js (desvio do Proxy no App Router com Turbopack, negação de serviço e SSRF em Server Actions), e `npm audit fix` sem `--force`. Restam alertas altos só na cadeia do `puppeteer-core` (`extract-zip`, `basic-ftp`, `zod` do `chromium-bidi`), usado apenas por `/api/gerar-declaracao`; a correção sugerida rebaixaria o pacote e não foi aplicada.
+- **Node local**: algumas ferramentas de desenvolvimento pedem Node 22.13 ou superior (avisos `EBADENGINE` no `npm ci`); não afeta o build.
+- **Correção**: o cadastro de usuário (`UserFormDialog`) passou a tratar o erro do `supabase.auth.signUp`, que antes exibia sucesso mesmo quando o cadastro falhava.
 
 ## Responsividade mínima
 

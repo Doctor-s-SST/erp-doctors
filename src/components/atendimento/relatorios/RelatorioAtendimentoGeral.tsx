@@ -81,11 +81,6 @@ export const RelatorioAtendimentoGeral = React.forwardRef<HTMLDivElement, { item
       </main>
 
       {/* Rodapé fixo ao final da página */}
-      {/* <footer className="mt-auto pt-10 border-t border-slate-200 text-center shrink-0">
-        <div className="w-64 h-[1px] bg-slate-400 mx-auto mb-2"></div>
-        <p className="text-[10px] font-bold uppercase text-slate-500">Assinatura do Responsável</p>
-        <p className="text-[9px] text-slate-400 mt-2">Doctor's Saúde e Segurança do Trabalho</p>
-      </footer> */}
     </div>
   );
 });

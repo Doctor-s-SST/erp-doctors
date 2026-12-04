@@ -1,9 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react';
+import { useRef } from 'react';
 import { useReactToPrint } from 'react-to-print';
 import { Button } from '@/components/ui/button';
 import { Printer } from 'lucide-react';
 import { RelatorioAtendimentoGeral } from './RelatorioAtendimentoGeral';
-import { supabase } from '@/lib/supabase';
 
 export const BotaoImprimirRelatorio = ({ item, text, unidade }: { item: any[], text: string, unidade: any }) => {
   const componentRef = useRef<HTMLDivElement>(null);

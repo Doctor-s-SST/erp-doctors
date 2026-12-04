@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm, Controller } from "react-hook-form";
 import {
     Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter
@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
-import { User, Mail, Shield, Loader2, Trash2, ShieldCheck } from "lucide-react";
+import { User, Loader2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 
 
@@ -27,7 +27,6 @@ interface UserFormProps {
 
 export default function UserFormDialog({ open, onOpenChange, user, unidadeAtiva, onSuccess }: UserFormProps) {
     const [especialidades, setEspecialidades] = useState<{ id: string, nome: string }[]>([]);
-    const [isDeleting, setIsDeleting] = useState(false);
 
     const {
         register,
@@ -122,6 +121,8 @@ export default function UserFormDialog({ open, onOpenChange, user, unidadeAtiva,
                     }
                 });
 
+                if (error) throw error;
+
                 toast.success("Usuário criado com sucesso!");
             }
 
@@ -138,7 +139,6 @@ export default function UserFormDialog({ open, onOpenChange, user, unidadeAtiva,
             if (!confirm("Tem certeza que deseja alterar a situação deste perfil?")) return;
 
             const novoStatus = !user.ativo;
-            setIsDeleting(true);
 
             const { error } = await supabase
                 .from("profiles")
@@ -160,34 +160,8 @@ export default function UserFormDialog({ open, onOpenChange, user, unidadeAtiva,
         } catch (error: any) {
             toast.error(error.message);
         }
-        finally {
-            setIsDeleting(false);
-        }
     };
 
-    // const handleDelete = async () => {
-    //     if (!confirm("Tem certeza que deseja excluir este perfil?")) return;
-
-    //     try {
-    //         setIsDeleting(true);
-    //         const { error } = await supabase
-    //             .from("profiles")
-    //             .delete()
-    //             .eq("id", user.id);
-
-    //         if (error) throw error;
-
-    //         toast.success("Profissional removido!");
-    //         onSuccess();
-    //         onOpenChange(false);
-    //     } catch (error: any) {
-    //         toast.error("Erro ao excluir: " + error.message);
-    //     } finally {
-    //         setIsDeleting(false);
-    //     }
-    // };
-
-    // if (!user) return null;
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
@@ -198,15 +172,6 @@ export default function UserFormDialog({ open, onOpenChange, user, unidadeAtiva,
 
                         {user ? "Editar Usuário" : "Novo Usuário"}
                     </DialogTitle>
-                    {/* <Button
-                        type="button"
-                        variant="ghost"
-                        onClick={handleDelete}
-                        disabled={isDeleting}
-                        className="h-8 w-8 p-0 text-rose-500 hover:bg-rose-500/10 hover:text-rose-600"
-                    >
-                        {isDeleting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
-                    </Button> */}
                     {user && (
                         <Button
                             variant="ghost"

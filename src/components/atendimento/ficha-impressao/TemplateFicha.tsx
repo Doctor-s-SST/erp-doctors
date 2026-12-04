@@ -1,5 +1,5 @@
 import { supabase } from "@/lib/supabase";
-import React, { forwardRef, useEffect, useState } from "react";
+import { forwardRef, useEffect, useState } from "react";
 
 export const TemplateFicha = forwardRef<any, any>(({ dados }, ref) => {
   const [form, setForm] = useState({

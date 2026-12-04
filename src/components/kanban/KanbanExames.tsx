@@ -29,7 +29,7 @@ import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
 import { Label } from "@/components/ui/label"
 import { toast } from "sonner"
-import { Stethoscope, Activity, Trash2, Loader2, Link2, Columns3, Workflow } from "lucide-react"
+import { Stethoscope, Activity, Trash2, Loader2, Columns3, Workflow } from "lucide-react"
 import type { ExameFluxo } from "@/components/kanban/FluxoEspecialidades"
 import ImportarExames from "@/components/kanban/ImportarExames"
 
@@ -106,7 +106,6 @@ export default function KanbanExames() {
 
     const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
 
-    const allExames = data.flatMap(esp => esp.exames)
 
     async function fetchData(currentUnidadeId: string, silencioso = false) { // Recebe o ID como argumento
         if (!silencioso) {
@@ -123,10 +122,6 @@ export default function KanbanExames() {
             .eq("unidade_id", currentUnidadeId)
             .order('nome', { ascending: true });
 
-        // const { data: depsData, error: errorDeps } = await supabase
-        //     .from("exame_dependencias")
-        //     .select("*")
-
         const { data: depsEspecialidades, error: errorDeps } = await supabase
             .from("especialidade_dependencias")
             .select("*")
@@ -137,20 +132,6 @@ export default function KanbanExames() {
             setLoading(false)
             return
         }
-
-        // const ordered = (rawData || []).map((c: any) => ({
-        //     ...c,
-        //     exames: (c.exames || [])
-        //         .map((exame: any) => {
-        //             const dep = depsData?.find(d => d.exame_id === exame.id)
-        //             return {
-        //                 ...exame,
-        //                 depende_de_exame_id: dep?.depende_de_exame_id,
-        //                 dependencia_id: dep?.id
-        //             }
-        //         })
-        //         .sort((a: Exame, b: Exame) => (a.ordem ?? 0) - (b.ordem ?? 0)),
-        // }))
 
         const ordered = (rawData || []).map((esp: any) => ({
             ...esp,
@@ -363,20 +344,6 @@ export default function KanbanExames() {
 
                     exameId = n.id
                 }
-
-                // await supabase
-                //     .from("exame_dependencias")
-                //     .delete()
-                //     .eq("exame_id", exameId)
-
-                // if (form.depende_de_exame_id) {
-                //     await supabase
-                //         .from("exame_dependencias")
-                //         .insert({
-                //             exame_id: exameId,
-                //             depende_de_exame_id: form.depende_de_exame_id
-                //         })
-                // }
             }
 
             toast.success("Salvo com sucesso")
@@ -506,7 +473,6 @@ export default function KanbanExames() {
 
     const renderExameCard = (exame: Exame, isOverlay = false) => {
         // Encontra o nome do exame do qual este depende
-        // const nomeDependencia = allExames.find(e => e.id === exame.depende_de_exame_id)?.nome
 
         return (
             <Card className={`border-none bg-white dark:bg-slate-800 shadow-sm transition-all ${!isOverlay ? 'hover:ring-1 ring-emerald-500 cursor-grab' : 'shadow-2xl ring-2 ring-emerald-500 scale-105'}`}>
@@ -889,20 +855,6 @@ export default function KanbanExames() {
                                         </div>
                                     </label>
                                 </div>
-                                {/* <div className="space-y-2">
-                                    <Label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest ml-1">Depende de qual exame?</Label>
-                                    <select
-                                        className="flex h-12 w-full rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs font-bold uppercase"
-                                        value={form.depende_de_exame_id || ""}
-                                        onChange={e => setForm({ ...form, depende_de_exame_id: e.target.value })}
-                                    >
-                                        <option value="">NENHUMA DEPENDÊNCIA</option>
-                                        {allExames
-                                            .filter(e => e.id !== editandoExame?.id)
-                                            .map(e => <option key={e.id} value={e.id}>{e.nome}</option>)
-                                        }
-                                    </select>
-                                </div> */}
                             </>
                         )}
                     </div>

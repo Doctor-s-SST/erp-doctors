@@ -17,7 +17,6 @@ import {
     RefreshCcw,
 } from "lucide-react"
 
-// Importe seus gráficos aqui (assumindo que foram criados anteriormente)
 import { GraficoPizza } from "@/components/atendimento/dashboards/diario/GraficoPizza"
 import { resolveDashboardAnalytics } from "@/lib/dashboard-analytics"
 import { FiltroPeriodoDashboard } from "./components/FiltroPeriodoDashboard"
@@ -316,8 +315,6 @@ export default function DashboardPage() {
 
     }, [unidadeId, pollingActive, queryClient]);
 
-    // if (isLoading) return <LoadingScreen />
-
     return (
         <div className="min-h-screen p-4 md:p-6 space-y-6 bg-slate-50 dark:bg-[#020617]">
 
@@ -592,11 +589,6 @@ function CardPizzaSmall({
                     />
                 </div>
 
-                {/* <div className="text-[12px] text-gray-500 text-center mt-2">
-                    {title != "Recepção"
-                        ? `${data.length} Salas`
-                        : `${data.length} Recepcionistas`}
-                </div> */}
             </CardContent>
         </Card>
     )

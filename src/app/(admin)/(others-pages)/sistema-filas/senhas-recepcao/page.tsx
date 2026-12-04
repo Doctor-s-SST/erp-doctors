@@ -263,16 +263,6 @@ export default function RecepcaoPage() {
                 if (profile) {
                     const idFinal = profile.unidade_id;
 
-                    // 2. Lógica de Admin (igual à ConfiguracoesPage)
-                    // if (profile.role === 'admin') {
-                    //     const unidadeSessao = localStorage.getItem('unidade_ativa_id');
-                    //     if (unidadeSessao) {
-                    //         idFinal = unidadeSessao;
-                    //         // Se mudou a unidade, precisamos buscar o nome dela novamente 
-                    //         // ou você pode salvar o nome no storage também.
-                    //     }
-                    // }
-
                     setUnidadeId(idFinal);
                     setProfile(profile)
 
@@ -294,9 +284,6 @@ export default function RecepcaoPage() {
                     } else {
                         setOpenModal(true);
                     }
-
-                    // 4. Primeiro fetch de dados
-                    // fetchData(idFinal);
                 }
             }
         };
@@ -471,7 +458,6 @@ export default function RecepcaoPage() {
     useEffect(() => {
         if (!unidadeId) return;
 
-        // fetchData();
 
         const eventSource = new EventSource(
             `https://doctors-distribuidor-sse.cgalnz.easypanel.host/stream-fila` +
@@ -516,8 +502,6 @@ export default function RecepcaoPage() {
             localStorage.setItem(userKey, JSON.stringify(sessionData))
             setOpenModal(false)
             setData([]); // Limpa a lista da unidade anterior
-            // setUnidadeId(novaUnidade);
-            // fetchData()
         } else {
             toast.error("Usuário não autenticado")
         }
@@ -566,7 +550,6 @@ export default function RecepcaoPage() {
         } else {
             toast.success("Dados salvos com sucesso!");
             setImportModal({ open: false, item: null });
-            // fetchData();
         }
         setLoadingAction(null);
         handlePrint();
@@ -693,7 +676,6 @@ export default function RecepcaoPage() {
             if (error) throw error;
 
             toast.success(`Senha ${senhaGerada} gerada!`);
-            // fetchData();
 
         } catch {
             toast.error("Erro ao gerar senha");
@@ -710,7 +692,6 @@ export default function RecepcaoPage() {
         if (error) toast.error("Erro na operação")
         else {
             toast.success("Sucesso!");
-            // fetchData()
         }
         setLoadingAction(null)
     }
