@@ -119,3 +119,69 @@ export function filtrarAgendados<T extends Agendamento>(lista: T[], termo: strin
         || (digitos.length >= 3 && ((a.cpf ?? "").includes(digitos) || (a.sequencial_ficha ?? "").includes(digitos)))
     )
 }
+
+// ---------------------------------------------------------------- prioridade nas filas
+
+export type PrioridadeFila = "chegada" | "agendamento"
+
+/**
+ * Horário agendado dos atendimentos de hoje que já estão ligados a um
+ * agendamento (atendimento_id -> horário; null = agendado sem horário).
+ */
+export async function listarHorariosAgendados(unidadeId: string): Promise<Record<string, string | null>> {
+    const { data, error } = await supabase
+        .from("agendamentos")
+        .select("atendimento_id, horario")
+        .eq("unidade_id", unidadeId)
+        .eq("data", hojeSaoPaulo())
+        .not("atendimento_id", "is", null)
+
+    if (error) throw error
+    return Object.fromEntries((data || []).map((a) => [a.atendimento_id as string, (a.horario as string | null) ?? null]))
+}
+
+/** Minutos do horário agendado se ele já chegou (tem prioridade); senão null. */
+export function minutosPrioridade(horario: string | null | undefined, minutosAgora: number): number | null {
+    const m = minutosDoHorario(horario ?? null)
+    return m !== null && m <= minutosAgora ? m : null
+}
+
+/**
+ * Atendimentos que estão passando à frente agora: aguardando chamada, com
+ * agendamento cujo horário já chegou. Vazio fora do modo "agendamento".
+ */
+export function idsComPrioridade<T>(
+    lista: T[],
+    idDe: (item: T) => string,
+    aguardando: (item: T) => boolean,
+    horarios: Record<string, string | null>,
+    minutosAgora: number,
+    ativo: boolean
+): Set<string> {
+    const ids = new Set<string>()
+    if (!ativo) return ids
+    for (const item of lista) {
+        const id = idDe(item)
+        if (aguardando(item) && minutosPrioridade(horarios[id], minutosAgora) !== null) ids.add(id)
+    }
+    return ids
+}
+
+/**
+ * Prioridade de agendamento entre dois atendimentos que aguardam chamada (modo
+ * "agendamento"). Vem antes quem é agendado e o horário já chegou, pelo horário
+ * agendado (quem chegou atrasado não perde a vez). Sem agendamento, adiantado
+ * ou sem horário: empate (segue a ordem por tempo de espera).
+ */
+export function compararPrioridadeAgendamento(
+    horarioA: string | null | undefined,
+    horarioB: string | null | undefined,
+    minutosAgora: number
+): number {
+    const a = minutosPrioridade(horarioA, minutosAgora)
+    const b = minutosPrioridade(horarioB, minutosAgora)
+    if (a === null && b === null) return 0
+    if (a === null) return 1
+    if (b === null) return -1
+    return a - b
+}

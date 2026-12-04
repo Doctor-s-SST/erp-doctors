@@ -5,6 +5,9 @@ import { useParams } from "next/navigation"
 import { supabase } from "@/lib/supabase"
 import { atendimentoPertenceAoGrupo, gruposVisiveisNaFila } from "@/lib/grupos-especialidades"
 import { carregarSessaoFila, FilaSession, limparSessaoFila, salvarSessaoFila } from "@/lib/fila-session"
+import { HorarioAgendado, OrdemFila } from "@/components/recepcao/HorarioAgendado"
+import { compararPrioridadeAgendamento, idsComPrioridade } from "@/lib/agendamentos"
+import { useAgendamentosFila } from "@/hooks/useAgendamentosFila"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -747,6 +750,9 @@ export default function FilaPage() {
         return gruposEspecialidades.find(g => String(g.id) === String(grupoSelecionado)) || null;
     }, [gruposEspecialidades, grupoSelecionado]);
 
+    // Horário agendado no SOC e modo de prioridade da unidade (atualiza quando a fila muda).
+    const agendamentosFila = useAgendamentosFila(unidadeId, data.length)
+
     const dadosProcessados = useMemo(() => {
         let lista = [...data];
 
@@ -796,6 +802,17 @@ export default function FilaPage() {
                 const pA = pesoStatus(a);
                 const pB = pesoStatus(b);
                 if (pA !== pB) return pA - pB;
+
+                // Unidade com "agendados primeiro": entre os que aguardam chamada, o agendado
+                // cujo horário já chegou vem antes, pelo horário; os demais, por tempo de espera.
+                if (agendamentosFila.modo === "agendamento" && a.status === "AGUARDANDO" && b.status === "AGUARDANDO") {
+                    const pAg = compararPrioridadeAgendamento(
+                        agendamentosFila.horarios[a.atendimento_id],
+                        agendamentosFila.horarios[b.atendimento_id],
+                        agendamentosFila.minutosAgora
+                    );
+                    if (pAg !== 0) return pAg;
+                }
             }
 
             let valA: string | number | boolean;
@@ -826,8 +843,22 @@ export default function FilaPage() {
         grupoSelecionado,
         grupoAtual,
         especialidadesPorAtendimento,
-        naoAtendidosRecentes
+        naoAtendidosRecentes,
+        agendamentosFila
     ]);
+
+    // Quem aguarda chamada passando à frente pela prioridade de agendados.
+    const prioritarios = useMemo(
+        () => idsComPrioridade(
+            dadosProcessados,
+            (item) => item.atendimento_id,
+            (item) => item.status === "AGUARDANDO",
+            agendamentosFila.horarios,
+            agendamentosFila.minutosAgora,
+            agendamentosFila.modo === "agendamento" && ordenacao.coluna === "tempo_espera"
+        ),
+        [dadosProcessados, agendamentosFila, ordenacao.coluna]
+    );
 
     useEffect(() => {
         data.forEach(item => {
@@ -970,6 +1001,13 @@ export default function FilaPage() {
                                 {dadosProcessados.length}
                             </span>
                         </div>
+
+                        <OrdemFila
+                            modo={agendamentosFila.modo}
+                            manual={ordenacao.coluna !== "tempo_espera"}
+                            prioritarios={prioritarios.size}
+                            agendados={dadosProcessados.filter((item) => item.atendimento_id in agendamentosFila.horarios).length}
+                        />
 
                         {/* FILTRO DE GRUPO DE ESPECIALIDADES */}
                         {(gruposEspecialidades.length > 0) && (
@@ -1183,6 +1221,13 @@ export default function FilaPage() {
                                                         >
                                                             {item.nome}
                                                         </span>
+
+                                                        <HorarioAgendado
+                                                            atendimentoId={item.atendimento_id}
+                                                            horarios={agendamentosFila.horarios}
+                                                            minutosAgora={agendamentosFila.minutosAgora}
+                                                            prioridade={prioritarios.has(item.atendimento_id)}
+                                                        />
 
                                                         {/* EXAMES DA ESPECIALIDADE */}
                                                         {examesList.length > 0 && (

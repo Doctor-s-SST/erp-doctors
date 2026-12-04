@@ -18,7 +18,7 @@ import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
 import { Label } from "@/components/ui/label"
 import { toast } from "sonner"
-import { FileEdit, CheckCircle2, RefreshCw, User, Monitor, XCircle, Filter, ArrowUpDown, Clock, PlusCircle, MonitorCheck, UploadCloud, Save, Building2, Stethoscope, BellRing, Loader2, X, Search, Printer, Plus, ClipboardList, Activity, CalendarClock } from "lucide-react"
+import { FileEdit, CheckCircle2, RefreshCw, User, Monitor, XCircle, Filter, ArrowUpDown, Clock, PlusCircle, MonitorCheck, UploadCloud, Save, Building2, Stethoscope, BellRing, Loader2, X, Search, Printer, Plus, ClipboardList, Activity, CalendarClock, Users } from "lucide-react"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { useReactToPrint } from "react-to-print";
@@ -26,7 +26,9 @@ import { TemplateFicha } from "@/components/atendimento/ficha-impressao/Template
 import { StatusSenhaRecep } from "@/components/atendimento/status-senha-recep/StatusSenhaRecep"
 import { AgendadosDoDia } from "@/components/recepcao/AgendadosDoDia"
 import { BuscaAgendado } from "@/components/recepcao/BuscaAgendado"
-import type { Agendamento } from "@/lib/agendamentos"
+import { HorarioAgendado, OrdemFila } from "@/components/recepcao/HorarioAgendado"
+import { compararPrioridadeAgendamento, idsComPrioridade, type Agendamento } from "@/lib/agendamentos"
+import { useAgendamentosFila } from "@/hooks/useAgendamentosFila"
 import type {
     AtendimentoRecepcao as Atendimento,
     ConfigOrdenacaoRecepcao as ConfigOrdenacao,
@@ -37,6 +39,11 @@ import {
     formatarHoraRecepcao as getHora,
     formatarNomeRecepcao as formatarNome,
 } from "./utils"
+
+/** Senha ainda esperando ser chamada na recepção (onde a prioridade de agendados vale). */
+function aguardandoChamadaRecepcao(item: Atendimento): boolean {
+    return item.status === "AGUARDANDO_RECEPCAO" || item.status === "NAO_ATENDIDO"
+}
 
 export default function RecepcaoPage() {
     const [data, setData] = useState<Atendimento[]>([])
@@ -71,6 +78,12 @@ export default function RecepcaoPage() {
     const [selectedAtendimento, setSelectedAtendimento] = useState<Atendimento | null>(null)
     const [isDetailsOpen, setIsDetailsOpen] = useState(false)
     const [unidadeId, setUnidadeId] = useState<string | null>(null);
+    // Horário agendado no SOC dos atendimentos já ligados e o modo de prioridade da unidade.
+    // Gatilho: quantas fichas já foram salvas (nova ficha pode ligar um agendamento).
+    const agendamentosFila = useAgendamentosFila(
+        unidadeId,
+        data.filter((item) => item.ficha_preenchida || !!item.nome).length
+    )
     const [profile, setProfile] = useState<ProfileRecepcao>({});
 
 
@@ -393,6 +406,17 @@ export default function RecepcaoPage() {
                 const pA = pesoStatus(a);
                 const pB = pesoStatus(b);
                 if (pA !== pB) return pA - pB;
+
+                // Unidade com "agendados primeiro": entre os que aguardam chamada, o agendado
+                // cujo horário já chegou vem antes, pelo horário; os demais, por tempo de espera.
+                if (agendamentosFila.modo === "agendamento" && aguardandoChamadaRecepcao(a) && aguardandoChamadaRecepcao(b)) {
+                    const pAg = compararPrioridadeAgendamento(
+                        agendamentosFila.horarios[a.id],
+                        agendamentosFila.horarios[b.id],
+                        agendamentosFila.minutosAgora
+                    );
+                    if (pAg !== 0) return pAg;
+                }
             }
 
             // Lógica de comparação de valores da coluna selecionada
@@ -429,7 +453,20 @@ export default function RecepcaoPage() {
 
             return finalComp;
         });
-    }, [data, filtroTipo, filtroPesquisa, ordenacao, agora]);
+    }, [data, filtroTipo, filtroPesquisa, ordenacao, agora, agendamentosFila]);
+
+    // Quem aguarda chamada passando à frente pela prioridade de agendados.
+    const prioritarios = useMemo(
+        () => idsComPrioridade(
+            dadosProcessados,
+            (item) => item.id,
+            aguardandoChamadaRecepcao,
+            agendamentosFila.horarios,
+            agendamentosFila.minutosAgora,
+            agendamentosFila.modo === "agendamento" && ordenacao.coluna === "tempo_espera"
+        ),
+        [dadosProcessados, agendamentosFila, ordenacao.coluna]
+    );
 
     useEffect(() => {
         if (!unidadeId) return;
@@ -1094,7 +1131,7 @@ export default function RecepcaoPage() {
                     <div className="flex flex-col md:flex-row justify-between items-center gap-6 w-full">
 
                         {/* LADO ESQUERDO: FILTROS */}
-                        <div className="flex flex-col md:flex-row gap-2">
+                        <div className="flex flex-col md:flex-row gap-2 shrink-0">
                             <div className="w-fit flex items-center gap-2 bg-white dark:bg-black p-2 rounded-xl shadow-sm border dark:border-gray-600">
                                 <Filter className="w-4 h-4 font-black" />
                                 <div className="flex gap-2">
@@ -1164,6 +1201,7 @@ export default function RecepcaoPage() {
                         </div>
                     </div>
 
+                    <div className="flex flex-wrap items-center gap-2">
                     <div className="flex h-9 w-fit items-center rounded-lg border border-gray-300 bg-white p-0.5 dark:border-gray-700 dark:bg-gray-900" role="group" aria-label="Visualização">
                         {([
                             ["fila", "Fila de senhas", ClipboardList],
@@ -1180,6 +1218,26 @@ export default function RecepcaoPage() {
                                 {rotulo}
                             </button>
                         ))}
+                    </div>
+
+                    {visao === "fila" && (
+                        <>
+                            {/* CONTADOR DE PACIENTES */}
+                            <div title="Pacientes na lista (com os filtros aplicados)" className="flex h-9 items-center gap-2 bg-white dark:bg-black px-3 rounded-xl shadow-sm border dark:border-gray-600">
+                                <Users className="w-4 h-4 font-black text-blue-600 dark:text-blue-400" />
+                                <span className="text-xs font-black bg-blue-500/10 text-blue-600 dark:text-blue-400 px-2 py-0.5 rounded-md">
+                                    {dadosProcessados.length}
+                                </span>
+                            </div>
+
+                            <OrdemFila
+                                modo={agendamentosFila.modo}
+                                manual={ordenacao.coluna !== "tempo_espera"}
+                                prioritarios={prioritarios.size}
+                                agendados={dadosProcessados.filter((item) => item.id in agendamentosFila.horarios).length}
+                            />
+                        </>
+                    )}
                     </div>
 
                     {visao === "agendados" && (
@@ -1269,6 +1327,13 @@ export default function RecepcaoPage() {
                                                             }}>
                                                                 {item.nome || "Aguardando ficha..."}
                                                             </span>
+
+                                                            <HorarioAgendado
+                                                                atendimentoId={item.id}
+                                                                horarios={agendamentosFila.horarios}
+                                                                minutosAgora={agendamentosFila.minutosAgora}
+                                                                prioridade={prioritarios.has(item.id)}
+                                                            />
 
                                                             {/* Feedback visual de que a ficha foi salva */}
                                                             {fichaPronta && !isEncerrado && (

@@ -18,7 +18,10 @@
 | Fluxo de salas e profissionais | `components/configuracoes/FluxoSalasProfissionais.tsx`, `configuracoes/salas-profissionais/page.tsx` |
 | Kanban e Fluxo de especialidades | `components/kanban/KanbanExames.tsx`, `components/kanban/FluxoEspecialidades.tsx` (pacote `@xyflow/react`), `components/kanban/DialogRecepcaoFluxo.tsx`; importação de exames por planilha em `components/kanban/ImportarExames.tsx` (`xlsx-js-style`) |
 | gestão de produtividade (antiga gestão de tempo) | `dashboards/atendimento/components/GestaoTempoDashboard.tsx`, `lib/gestao-tempo.ts`, `lib/exportar-gestao-tempo.ts`; meta no `components/kanban/KanbanExames.tsx` |
+| turno do dashboard (Dia todo, Manhã, Tarde) | `lib/turno.ts`; `dashboards/atendimento/page.tsx` (escolhe `get_dashboard_completo` ou `get_dashboard_completo_turno`) e filtros nas abas |
+| indicadores de agendamento | `dashboards/atendimento/components/AgendamentosDashboard.tsx`, `lib/indicadores-agendamento.ts` (ver [agendamentos.md](agendamentos.md)) |
 | integrações (SOC) | `configuracoes/integracoes/page.tsx`, funções `get_integracao_soc` e `salvar_integracao_soc` |
+| prioridade dos agendados nas filas | `hooks/useAgendamentosFila.ts`, `components/recepcao/HorarioAgendado.tsx`, `compararPrioridadeAgendamento` e `idsComPrioridade` em `lib/agendamentos.ts`; ordenação em `senhas-recepcao/page.tsx` e `filas/[id]/page.tsx`; opção em `configuracoes/unidade` |
 | agendamentos do SOC | fluxo n8n `docs/n8n/sincronizar_agendamentos_soc.json`, tabelas `agendamentos` e `agendamentos_sincronizacoes`, função `sincronizar_agendamentos`, `docs/agendamentos.md` |
 | relatórios | `sistema-filas/relatorios/*`, `src/app/api/relatorio*` |
 | indicadores | `analise-dados/*`, `api/indicadores*` |
@@ -80,7 +83,7 @@ Evite enviar listas grandes diretamente para `.in(...)`: o PostgREST codifica os
 Pendências de segurança levantadas em outubro de 2026 (detalhes na seção 9 do documento técnico):
 
 - **políticas RLS abertas:** sem login é possível ler todos os pacientes (nome, CPF, nascimento) e alterar ou excluir exames; usuários logados alteram pacientes e unidades de qualquer unidade e podem mudar o próprio papel; RLS desativado em `chamadas_bloqueio` e `debug_reabertura_exames` (ver [banco-de-dados.md](banco-de-dados.md#rls));
-- funções `SECURITY DEFINER` sem conferência de unidade (`get_dashboard_completo`, `gerar_senha_java`) e `handle_new_user` aceitando o papel enviado no cadastro (ver [funcoes-banco.md](funcoes-banco.md#pontos-de-atenção));
+- funções `SECURITY DEFINER` sem conferência de unidade (`get_dashboard_completo`, `get_dashboard_completo_turno`, `gerar_senha_java`) e `handle_new_user` aceitando o papel enviado no cadastro (ver [funcoes-banco.md](funcoes-banco.md#pontos-de-atenção));
 - `gerar_senha_novo` sem trava e com data do servidor, podendo repetir senha com o aplicativo Java;
 - `POST /api/gerar-declaracao` não valida sessão;
 - distribuidor SSE sem autenticação e com CORS aberto: quem souber o `unidadeId` recebe filas, nomes de pacientes e chat; porta 8765 também exposta direto na VPS; sem reconexão automática ao banco (ver [distribuidor-sse.md](distribuidor-sse.md#pontos-de-atenção));

@@ -83,4 +83,5 @@ export interface UnidadeConfiguracao {
     alerta_atendimento_prolongado_ativo?: boolean | null;
     alerta_recepcao_prolongada_ativo?: boolean | null;
     tempo_finalizacao_encaixe_minutos?: number | null;
+    prioridade_fila?: "chegada" | "agendamento" | null;
 }

@@ -11,6 +11,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
     BellRing,
     Building2,
+    CalendarClock,
     Clock,
     ImagePlus,
     Loader2,
@@ -70,6 +71,7 @@ export default function UnidadeConfigPage() {
         alerta_atendimento_prolongado_ativo: true,
         alerta_recepcao_prolongada_ativo: true,
         tempo_finalizacao_encaixe_minutos: "30",
+        prioridade_fila: "chegada" as "chegada" | "agendamento",
     });
 
     // =========================================
@@ -131,6 +133,7 @@ export default function UnidadeConfigPage() {
                 alerta_atendimento_prolongado_ativo: unidadeData.alerta_atendimento_prolongado_ativo ?? true,
                 alerta_recepcao_prolongada_ativo: unidadeData.alerta_recepcao_prolongada_ativo ?? true,
                 tempo_finalizacao_encaixe_minutos: String(unidadeData.tempo_finalizacao_encaixe_minutos ?? 30),
+                prioridade_fila: unidadeData.prioridade_fila === "agendamento" ? "agendamento" : "chegada",
             });
         } catch (error: unknown) {
             toast.error(mensagemErroConfiguracao(error));
@@ -311,6 +314,7 @@ export default function UnidadeConfigPage() {
                     alerta_atendimento_prolongado_ativo: form.alerta_atendimento_prolongado_ativo,
                     alerta_recepcao_prolongada_ativo: form.alerta_recepcao_prolongada_ativo,
                     tempo_finalizacao_encaixe_minutos: tempoEncaixe,
+                    prioridade_fila: form.prioridade_fila,
                 })
                 .eq("id", unidade.id);
 
@@ -776,6 +780,44 @@ export default function UnidadeConfigPage() {
                         {/* ABA ATENDIMENTO: METAS DA GESTÃO DE PRODUTIVIDADE */}
                         {aba === "atendimento" && (
                         <div className="space-y-3 px-6 py-6">
+                            {/* PRIORIDADE NAS FILAS */}
+                            <div className="space-y-3 border-b border-gray-200 pb-6 dark:border-gray-800">
+                                <div>
+                                    <div className="flex items-center gap-2">
+                                        <CalendarClock className="w-4 h-4 text-blue-500" />
+                                        <h2 className="text-[11px] font-black uppercase tracking-widest text-slate-500">
+                                            Prioridade nas filas
+                                        </h2>
+                                    </div>
+                                    <p className="text-[11px] text-slate-500">
+                                        Define a ordem da Chamada de Senhas e das filas das especialidades. O horário agendado é reconhecido depois que a ficha do paciente é salva.
+                                    </p>
+                                </div>
+                                <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:max-w-3xl">
+                                    {([
+                                        ["chegada", "Por tempo de espera", "Todos os pacientes seguem por tempo de espera (quem chegou primeiro é chamado primeiro), com ou sem agendamento no SOC."],
+                                        ["agendamento", "Agendados no SOC primeiro", "Entre os que aguardam, os agendados cujo horário já chegou são chamados primeiro, pelo horário agendado (quem chegou atrasado mantém a vez). Depois, os demais por tempo de espera: sem agendamento, chegados antes do horário e agendados sem horário."],
+                                    ] as const).map(([valor, titulo, descricao]) => (
+                                        <label
+                                            key={valor}
+                                            className={`flex cursor-pointer gap-3 rounded-xl border p-3 transition-colors ${form.prioridade_fila === valor ? "border-blue-500 bg-blue-50 dark:bg-blue-500/10" : "border-gray-200 dark:border-gray-800"}`}
+                                        >
+                                            <input
+                                                type="radio"
+                                                name="prioridade_fila"
+                                                checked={form.prioridade_fila === valor}
+                                                onChange={() => setForm({ ...form, prioridade_fila: valor })}
+                                                className="mt-0.5 h-4 w-4"
+                                            />
+                                            <span>
+                                                <span className="block text-xs font-bold uppercase text-slate-700 dark:text-slate-200">{titulo}</span>
+                                                <span className="block text-[11px] text-slate-500">{descricao}</span>
+                                            </span>
+                                        </label>
+                                    ))}
+                                </div>
+                            </div>
+
                             {/* FINALIZAÇÃO DO ENCAIXE */}
                             <div className="space-y-3 border-b border-gray-200 pb-6 dark:border-gray-800">
                                 <div>

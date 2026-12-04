@@ -19,6 +19,7 @@ import {
 } from "recharts"
 
 import { supabase } from "@/lib/supabase"
+import { instanteNoTurno, type Turno } from "@/lib/turno"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -116,6 +117,8 @@ interface Props {
     dataInicio: Date
     dataFim: Date
     periodo: string
+    /** Turno do dashboard: filtra pelo início de cada atendimento (São Paulo). */
+    turno: Turno
 }
 
 interface DadosGestaoTempo {
@@ -329,7 +332,7 @@ async function carregarRecepcao(
  * Aba Gestão de Produtividade do dashboard: tempo médio por profissional, farol contra
  * a meta da especialidade e exportação dos tempos individuais.
  */
-export function GestaoTempoDashboard({ unidadeId, dataInicio, dataFim, periodo }: Props) {
+export function GestaoTempoDashboard({ unidadeId, dataInicio, dataFim, periodo, turno }: Props) {
     const [especialidadeFiltro, setEspecialidadeFiltroEstado] = useState("todas")
     const [grupoFiltro, setGrupoFiltro] = useState(GRUPO_TODOS)
     const [tipoExameFiltro, setTipoExameFiltro] = useState(TIPO_TODOS)
@@ -362,10 +365,11 @@ export function GestaoTempoDashboard({ unidadeId, dataInicio, dataFim, periodo }
     })
 
     // Tipos de exame do período (atendimentos.tipo_exame) e filtro por tipo.
-    const tiposExame = Array.from(new Set((data?.linhas ?? []).map((l) => chaveTipoExame(l.tipo_exame)))).sort(
+    const linhasDoTurno = (data?.linhas ?? []).filter((l) => instanteNoTurno(l.iniciado_em, turno))
+    const tiposExame = Array.from(new Set(linhasDoTurno.map((l) => chaveTipoExame(l.tipo_exame)))).sort(
         (a, b) => (a === TIPO_SEM ? 1 : b === TIPO_SEM ? -1 : a.localeCompare(b, "pt-BR"))
     )
-    const linhasTodas = (data?.linhas ?? []).filter(
+    const linhasTodas = linhasDoTurno.filter(
         (l) => tipoExameFiltro === TIPO_TODOS || chaveTipoExame(l.tipo_exame) === tipoExameFiltro
     )
     const rotuloTipoExame =

@@ -4173,6 +4173,8 @@ CREATE TABLE public.unidades (
     alerta_atendimento_prolongado_ativo boolean DEFAULT true NOT NULL,
     alerta_recepcao_prolongada_ativo boolean DEFAULT true NOT NULL,
     tempo_finalizacao_encaixe_minutos smallint DEFAULT 30 NOT NULL,
+    prioridade_fila text DEFAULT 'chegada'::text NOT NULL,
+    CONSTRAINT unidades_prioridade_fila_check CHECK ((prioridade_fila = ANY (ARRAY['chegada'::text, 'agendamento'::text]))),
     CONSTRAINT unidades_tempo_finalizacao_encaixe_minutos_check CHECK (((tempo_finalizacao_encaixe_minutos >= 1) AND (tempo_finalizacao_encaixe_minutos <= 240))),
     CONSTRAINT unidades_tempo_alerta_espera_minutos_check CHECK (((tempo_alerta_espera_minutos >= 1) AND (tempo_alerta_espera_minutos <= 600))),
     CONSTRAINT unidades_tempo_alerta_atendimento_minutos_check CHECK (((tempo_alerta_atendimento_minutos >= 1) AND (tempo_alerta_atendimento_minutos <= 600))),

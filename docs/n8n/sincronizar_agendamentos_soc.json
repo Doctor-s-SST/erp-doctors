@@ -14,7 +14,7 @@
         -1500,
         -560
       ],
-      "id": "93203f82-9fad-4fd9-a618-152ffa72bf3f",
+      "id": "5c67d2e3-9b41-422d-b4e1-78840185443c",
       "name": "Leia antes"
     },
     {
@@ -34,7 +34,7 @@
         -1500,
         0
       ],
-      "id": "2bc8e047-1c57-4849-b0dd-9e747abcdaea",
+      "id": "004a8ecb-beb6-4b9d-9541-fe103d5ccff0",
       "name": "Agendado (7h, 12h e 17h, seg–sáb)"
     },
     {
@@ -45,7 +45,7 @@
         -1500,
         180
       ],
-      "id": "3f7486a0-3cbc-4440-925c-a001bd4ab5fe",
+      "id": "00a23458-c8d8-49df-b7d9-f958cbeb7a28",
       "name": "Executar manualmente"
     },
     {
@@ -53,8 +53,7 @@
         "operation": "getAll",
         "tableId": "integracao_soc",
         "returnAll": true,
-        "filterType": "string",
-        "filterString": "codigo_usuario_agenda=not.is.null"
+        "filterType": "none"
       },
       "type": "n8n-nodes-base.supabase",
       "typeVersion": 1,
@@ -62,7 +61,7 @@
         -1260,
         80
       ],
-      "id": "8547d00d-ec63-460c-8aae-98640e29015f",
+      "id": "56533a9d-de7e-4195-aa46-3998ff4fee7e",
       "name": "Integração SOC"
     },
     {
@@ -79,7 +78,7 @@
         -1040,
         80
       ],
-      "id": "78751e18-f748-4217-89c9-70ce1532d24b",
+      "id": "ea3ea3d4-519d-4a01-bc96-aad2d8da6e61",
       "name": "Exporta Dados",
       "executeOnce": true,
       "alwaysOutputData": true
@@ -98,7 +97,7 @@
         -820,
         80
       ],
-      "id": "1220da5f-e5e9-4235-a319-5bc954b7a657",
+      "id": "085e2d63-235d-497d-83ef-7584237ebfec",
       "name": "Agendamentos conhecidos",
       "executeOnce": true,
       "alwaysOutputData": true
@@ -113,7 +112,7 @@
         -600,
         80
       ],
-      "id": "04326cdc-0844-4ea7-bb80-f06161303405",
+      "id": "ae42bba2-ba7a-40b4-ad3f-060987b08021",
       "name": "Monta consultas iniciais"
     },
     {
@@ -127,7 +126,7 @@
         -380,
         80
       ],
-      "id": "17ad42cb-8e35-4f98-8860-65087cbf2cae",
+      "id": "8b31a495-0ab8-42ce-89c4-7dd6e77aaf66",
       "name": "Loop consultas"
     },
     {
@@ -140,7 +139,7 @@
         -160,
         260
       ],
-      "id": "5d8a63c6-b376-4d10-968d-83696fc660b0",
+      "id": "12464b11-efeb-4ab3-9dab-100da0795f11",
       "name": "Prepara segurança"
     },
     {
@@ -156,7 +155,7 @@
         60,
         260
       ],
-      "id": "670c3b64-03ba-4db8-9cf5-94fc2273e06f",
+      "id": "1c9f9b5b-2387-4f31-ae28-f8e63f3ca505",
       "name": "Crypto"
     },
     {
@@ -169,7 +168,7 @@
         280,
         260
       ],
-      "id": "7acfe3f2-008a-402d-a116-49021b3a3498",
+      "id": "b7b74e17-51ff-421f-bd49-a4091ceb3d6b",
       "name": "Monta SOAP"
     },
     {
@@ -201,7 +200,7 @@
         500,
         260
       ],
-      "id": "6dea6e6b-f7a6-46b3-8f75-420c0e4e4075",
+      "id": "f37c9b9e-50c4-4924-a357-edb2d9e69360",
       "name": "WS Exporta Dados",
       "onError": "continueRegularOutput",
       "retryOnFail": true
@@ -217,7 +216,7 @@
         720,
         260
       ],
-      "id": "08573966-9dd9-4321-9e66-39775d5314f2",
+      "id": "4e60b436-5f0c-4369-9498-6916bd734195",
       "name": "Interpreta resposta"
     },
     {
@@ -230,7 +229,7 @@
         -160,
         -120
       ],
-      "id": "d021d52a-baf6-426b-a6cb-f78905d23d08",
+      "id": "07bc7695-67bf-4982-85ca-cf14f141e842",
       "name": "Monta consultas por empresa"
     },
     {
@@ -244,7 +243,7 @@
           },
           "conditions": [
             {
-              "id": "12a0de3b-919b-4289-b208-921c4f7a2770",
+              "id": "ebda7d25-0565-45d6-b773-2b6584d24218",
               "leftValue": "={{ $json.sem_consultas === true }}",
               "rightValue": "",
               "operator": {
@@ -264,7 +263,7 @@
         60,
         -120
       ],
-      "id": "5bce4479-f6fc-494a-98c8-ea7c89b012f3",
+      "id": "25e34f3c-6045-4a7a-8351-ef706089e6c5",
       "name": "Há consultas por empresa?"
     },
     {
@@ -278,7 +277,7 @@
         280,
         -200
       ],
-      "id": "33adb608-1dca-44ae-bc8e-1eed197d1ebf",
+      "id": "ebe51dac-ae16-459a-a971-9b8bf7ca3599",
       "name": "Loop por empresa"
     },
     {
@@ -291,7 +290,7 @@
         500,
         -380
       ],
-      "id": "75ae2875-441e-4f22-a148-5f2f602b513c",
+      "id": "e51a7db5-b0a6-4cb2-8159-e4dc4b03ef2a",
       "name": "Prepara segurança por empresa"
     },
     {
@@ -307,7 +306,7 @@
         720,
         -380
       ],
-      "id": "9dda8387-f6f4-450a-a8ea-920dfd063ba0",
+      "id": "1f3dbf26-4ecf-4396-b17f-68ef5ef6a176",
       "name": "Crypto por empresa"
     },
     {
@@ -320,7 +319,7 @@
         940,
         -380
       ],
-      "id": "2990ca22-bce6-4c03-86c9-9e6be386648b",
+      "id": "c7573df2-451b-4c9f-a79c-82c86919fcd3",
       "name": "Monta SOAP por empresa"
     },
     {
@@ -352,7 +351,7 @@
         1160,
         -380
       ],
-      "id": "d60eb077-2d81-4a28-938d-e99251ffa804",
+      "id": "fc88acac-805b-42af-bd7e-57078f685881",
       "name": "WS Exporta Dados por empresa",
       "onError": "continueRegularOutput",
       "retryOnFail": true
@@ -368,12 +367,12 @@
         1380,
         -380
       ],
-      "id": "140deb02-be63-4322-9076-e91f0bcdfebb",
+      "id": "2a50dffa-f4ce-4409-8b54-126cb4acaa45",
       "name": "Interpreta resposta por empresa"
     },
     {
       "parameters": {
-        "jsCode": "// Junta ED1, Pedido de Exame e ED2 e monta uma linha por unidade para\n// agendamentos_sincronizacoes (o trigger do banco grava os agendamentos).\nconst isoDeBr = (txt) => { const m = String(txt || '').trim().match(/^(\\d{2})\\/(\\d{2})\\/(\\d{4})/); return m ? `${m[3]}-${m[2]}-${m[1]}` : null; };\nconst hora = (txt) => { const m = String(txt || '').match(/(\\d{1,2}):(\\d{2})/); return m ? `${m[1].padStart(2, '0')}:${m[2]}` : null; };\nfunction campo(obj, ...nomes) {\n    const mapa = {};\n    for (const k of Object.keys(obj || {})) mapa[k.replace(/\\s+/g, '').toUpperCase()] = obj[k];\n    for (const n of nomes) {\n        const v = mapa[n.replace(/\\s+/g, '').toUpperCase()];\n        if (v !== undefined && v !== null && String(v).trim() !== '') return String(v).trim();\n    }\n    return null;\n}\n\nconst consultas = $('Monta consultas iniciais').all().map((i) => i.json);\nconst periodo = consultas.find((c) => c.data_inicio) || {};\nconst iniciais = consultas.some((c) => c.sem_consultas) ? [] : $('Loop consultas').all(0).map((i) => i.json);\nlet porEmpresa = [];\ntry {\n    porEmpresa = $('Loop por empresa').all(0).map((i) => i.json).filter((r) => r.etapa);\n} catch (e) {\n    porEmpresa = []; // nenhuma consulta por empresa nesta execução\n}\nconst respostasEd2 = porEmpresa.filter((r) => r.etapa === 'ED2');\nconst respostasPedido = porEmpresa.filter((r) => r.etapa === 'PEDIDO');\n\nconst integracoes = $('Integração SOC').all().map((i) => i.json).filter((u) => u && u.unidade_id && u.codigo_usuario_agenda);\nconst saida = [];\n\nfor (const u of integracoes) {\n    const doUnidade = iniciais.filter((r) => r.unidade_id === u.unidade_id);\n    const ed1 = doUnidade.find((r) => r.etapa === 'ED1');\n    const pedidos = respostasPedido.filter((r) => r.unidade_id === u.unidade_id);\n    const erros = [];\n    for (const p of pedidos.filter((x) => !x.ok)) erros.push({ etapa: 'Pedido de Exame', empresa: p.codigo_empresa, erro: p.erro });\n\n    // Sem ED1 não grava nada (evita marcar todos como removidos).\n    if (!ed1 || !ed1.ok) {\n        erros.push({ etapa: 'ED1 agendados_agenda', erro: ed1 ? ed1.erro : 'Exporta Dados agendados_agenda não configurado em Integrações' });\n        saida.push({ json: { unidade_id: u.unidade_id, data_inicio: periodo.data_inicio ?? null, data_fim: periodo.data_fim ?? null, itens: null, resumo: null, erros, situacao: 'falha_consulta' } });\n        continue;\n    }\n\n    // Sequencial da ficha: a da mesma data do agendamento; senão, a mais recente até essa data.\n    const fichas = new Map();\n    for (const p of pedidos.filter((x) => x.ok).flatMap((x) => x.dados)) {\n        const seq = campo(p, 'SEQUENCIAFICHA');\n        if (!seq) continue;\n        const chave = `${campo(p, 'CODIGOEMPRESA')}|${campo(p, 'CODIGOFUNCIONARIO')}`;\n        const lista = fichas.get(chave) || [];\n        if (!lista.some((f) => f.seq === seq)) lista.push({ seq, data: isoDeBr(campo(p, 'DATAFICHA', 'DATACRIACAOPEDIDOEXAMES')) });\n        fichas.set(chave, lista);\n    }\n    const fichaDo = (a) => {\n        const lista = fichas.get(`${a.codigo_empresa}|${a.codigo_funcionario}`) || [];\n        const mesmaData = lista.find((f) => f.data === a.data);\n        if (mesmaData) return mesmaData.seq;\n        const anteriores = lista.filter((f) => f.data && f.data <= a.data).sort((x, y) => y.data.localeCompare(x.data));\n        return anteriores[0]?.seq ?? null;\n    };\n\n    const ed2PorFuncionario = new Map(\n        respostasEd2.filter((r) => r.unidade_id === u.unidade_id).map((r) => [r.chave_funcionario, r])\n    );\n    for (const r of ed2PorFuncionario.values()) {\n        if (!r.ok) erros.push({ etapa: 'ED2 agendamentos_funcionario', funcionario: r.chave_funcionario, erro: r.erro });\n    }\n\n    const itens = [];\n    for (const linha of ed1.dados) {\n        const data = isoDeBr(campo(linha, 'DATACOMPROMISSO'));\n        const codigoEmpresa = campo(linha, 'CODIGOEMPRESA');\n        const codigoFuncionario = campo(linha, 'CODIGOFUNCIONARIO');\n        if (!data || !codigoEmpresa || !codigoFuncionario) continue;\n\n        const a = {\n            data,\n            horario: hora(campo(linha, 'DATACOMPROMISSO')),\n            codigo_agendamento: null,\n            codigo_usuario_agenda: campo(linha, 'CODIGOUSUARIOAGENDA'),\n            codigo_empresa: codigoEmpresa,\n            nome_empresa: campo(linha, 'NOMEEMPRESA'),\n            codigo_funcionario: codigoFuncionario,\n            nome: campo(linha, 'NOMEFUNCIONARIO'),\n            cpf: (campo(linha, 'CPFFUNCIONARIO') || '').replace(/\\D/g, '') || null,\n            tipo_compromisso: Number(campo(linha, 'TIPOCOMPROMISSO')) || null,\n            sequencial_ficha: null,\n            atendido_soc: null,\n        };\n\n        const ed2 = ed2PorFuncionario.get(`${codigoEmpresa}|${codigoFuncionario}`);\n        if (ed2 && ed2.ok) {\n            const doDia = ed2.dados.filter((f) => isoDeBr(campo(f, 'DATA')) === data);\n            const nomeAgenda = campo(linha, 'NOMEAGENDA');\n            const escolhido = doDia.find((f) => nomeAgenda && campo(f, 'AGENDA') === nomeAgenda) || doDia[0];\n            if (escolhido) {\n                a.horario = hora(campo(escolhido, 'HORARIO'));\n                a.codigo_agendamento = campo(escolhido, 'CODIGOAGENDAMENTO', 'CODIGO AGENDAMENTO');\n                const atendido = campo(escolhido, 'ATENDIDO');\n                a.atendido_soc = atendido === null ? null : /^(s|sim|true|1)$/i.test(atendido);\n            }\n        }\n\n        a.sequencial_ficha = fichaDo(a);\n        itens.push(a);\n    }\n\n    saida.push({\n        json: {\n            unidade_id: u.unidade_id,\n            data_inicio: periodo.data_inicio,\n            data_fim: periodo.data_fim,\n            itens,\n            resumo: {\n                agendados: itens.length,\n                consultas_ed2: ed2PorFuncionario.size,\n                com_horario: itens.filter((i) => i.horario).length,\n            },\n            erros: erros.length ? erros : null,\n            situacao: null,\n        },\n    });\n}\n\nreturn saida;\n"
+        "jsCode": "// Junta ED1, Pedido de Exame e ED2 e monta uma linha por unidade para\n// agendamentos_sincronizacoes (o trigger do banco grava os agendamentos).\nconst isoDeBr = (txt) => { const m = String(txt || '').trim().match(/^(\\d{2})\\/(\\d{2})\\/(\\d{4})/); return m ? `${m[3]}-${m[2]}-${m[1]}` : null; };\nconst hora = (txt) => { const m = String(txt || '').match(/(\\d{1,2}):(\\d{2})/); return m ? `${m[1].padStart(2, '0')}:${m[2]}` : null; };\nfunction campo(obj, ...nomes) {\n    const mapa = {};\n    for (const k of Object.keys(obj || {})) mapa[k.replace(/\\s+/g, '').toUpperCase()] = obj[k];\n    for (const n of nomes) {\n        const v = mapa[n.replace(/\\s+/g, '').toUpperCase()];\n        if (v !== undefined && v !== null && String(v).trim() !== '') return String(v).trim();\n    }\n    return null;\n}\n\nconst consultas = $('Monta consultas iniciais').all().map((i) => i.json);\nconst periodo = consultas.find((c) => c.data_inicio) || {};\nconst iniciais = consultas.some((c) => c.sem_consultas) ? [] : $('Loop consultas').all(0).map((i) => i.json);\nlet porEmpresa = [];\ntry {\n    porEmpresa = $('Loop por empresa').all(0).map((i) => i.json).filter((r) => r.etapa);\n} catch (e) {\n    porEmpresa = []; // nenhuma consulta por empresa nesta execução\n}\nconst respostasEd2 = porEmpresa.filter((r) => r.etapa === 'ED2');\nconst respostasPedido = porEmpresa.filter((r) => r.etapa === 'PEDIDO');\n\n// Todas as unidades com integração: sem usuário Agenda também vira linha de falha (aparece em Integrações).\nconst integracoes = $('Integração SOC').all().map((i) => i.json).filter((u) => u && u.unidade_id);\nconst saida = [];\n\nfor (const u of integracoes) {\n    const doUnidade = iniciais.filter((r) => r.unidade_id === u.unidade_id);\n    const ed1 = doUnidade.find((r) => r.etapa === 'ED1');\n    const pedidos = respostasPedido.filter((r) => r.unidade_id === u.unidade_id);\n    const erros = [];\n    for (const p of pedidos.filter((x) => !x.ok)) erros.push({ etapa: 'Pedido de Exame', empresa: p.codigo_empresa, erro: p.erro });\n\n    // Sem ED1 não grava nada (evita marcar todos como removidos).\n    if (!ed1 || !ed1.ok) {\n        const motivo = !String(u.codigo_usuario_agenda ?? '').trim()\n            ? 'Código do usuário Agenda não informado em Integrações'\n            : ed1 ? ed1.erro : 'Exporta Dados agendados_agenda não configurado ou inativo em Integrações';\n        erros.push({ etapa: 'ED1 agendados_agenda', erro: motivo });\n        saida.push({ json: { unidade_id: u.unidade_id, data_inicio: periodo.data_inicio ?? null, data_fim: periodo.data_fim ?? null, itens: null, resumo: null, erros, situacao: 'falha_consulta' } });\n        continue;\n    }\n\n    // Sequencial da ficha: a da mesma data do agendamento; senão, a mais recente até essa data.\n    const fichas = new Map();\n    for (const p of pedidos.filter((x) => x.ok).flatMap((x) => x.dados)) {\n        const seq = campo(p, 'SEQUENCIAFICHA');\n        if (!seq) continue;\n        const chave = `${campo(p, 'CODIGOEMPRESA')}|${campo(p, 'CODIGOFUNCIONARIO')}`;\n        const lista = fichas.get(chave) || [];\n        if (!lista.some((f) => f.seq === seq)) lista.push({ seq, data: isoDeBr(campo(p, 'DATAFICHA', 'DATACRIACAOPEDIDOEXAMES')) });\n        fichas.set(chave, lista);\n    }\n    const fichaDo = (a) => {\n        const lista = fichas.get(`${a.codigo_empresa}|${a.codigo_funcionario}`) || [];\n        const mesmaData = lista.find((f) => f.data === a.data);\n        if (mesmaData) return mesmaData.seq;\n        const anteriores = lista.filter((f) => f.data && f.data <= a.data).sort((x, y) => y.data.localeCompare(x.data));\n        return anteriores[0]?.seq ?? null;\n    };\n\n    const ed2PorFuncionario = new Map(\n        respostasEd2.filter((r) => r.unidade_id === u.unidade_id).map((r) => [r.chave_funcionario, r])\n    );\n    for (const r of ed2PorFuncionario.values()) {\n        if (!r.ok) erros.push({ etapa: 'ED2 agendamentos_funcionario', funcionario: r.chave_funcionario, erro: r.erro });\n    }\n\n    const itens = [];\n    for (const linha of ed1.dados) {\n        const data = isoDeBr(campo(linha, 'DATACOMPROMISSO'));\n        const codigoEmpresa = campo(linha, 'CODIGOEMPRESA');\n        const codigoFuncionario = campo(linha, 'CODIGOFUNCIONARIO');\n        if (!data || !codigoEmpresa || !codigoFuncionario) continue;\n\n        const a = {\n            data,\n            horario: hora(campo(linha, 'DATACOMPROMISSO')),\n            codigo_agendamento: null,\n            codigo_usuario_agenda: campo(linha, 'CODIGOUSUARIOAGENDA'),\n            codigo_empresa: codigoEmpresa,\n            nome_empresa: campo(linha, 'NOMEEMPRESA'),\n            codigo_funcionario: codigoFuncionario,\n            nome: campo(linha, 'NOMEFUNCIONARIO'),\n            cpf: (campo(linha, 'CPFFUNCIONARIO') || '').replace(/\\D/g, '') || null,\n            tipo_compromisso: Number(campo(linha, 'TIPOCOMPROMISSO')) || null,\n            sequencial_ficha: null,\n            atendido_soc: null,\n        };\n\n        const ed2 = ed2PorFuncionario.get(`${codigoEmpresa}|${codigoFuncionario}`);\n        if (ed2 && ed2.ok) {\n            const doDia = ed2.dados.filter((f) => isoDeBr(campo(f, 'DATA')) === data);\n            const nomeAgenda = campo(linha, 'NOMEAGENDA');\n            const escolhido = doDia.find((f) => nomeAgenda && campo(f, 'AGENDA') === nomeAgenda) || doDia[0];\n            if (escolhido) {\n                a.horario = hora(campo(escolhido, 'HORARIO'));\n                a.codigo_agendamento = campo(escolhido, 'CODIGOAGENDAMENTO', 'CODIGO AGENDAMENTO');\n                const atendido = campo(escolhido, 'ATENDIDO');\n                a.atendido_soc = atendido === null ? null : /^(s|sim|true|1)$/i.test(atendido);\n            }\n        }\n\n        a.sequencial_ficha = fichaDo(a);\n        itens.push(a);\n    }\n\n    saida.push({\n        json: {\n            unidade_id: u.unidade_id,\n            data_inicio: periodo.data_inicio,\n            data_fim: periodo.data_fim,\n            itens,\n            resumo: {\n                agendados: itens.length,\n                consultas_ed2: ed2PorFuncionario.size,\n                com_horario: itens.filter((i) => i.horario).length,\n            },\n            erros: erros.length ? erros : null,\n            situacao: null,\n        },\n    });\n}\n\nreturn saida;\n"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -381,7 +380,7 @@
         720,
         -60
       ],
-      "id": "894a740a-fd18-4e94-ba35-0599e0c4dc3c",
+      "id": "2c4d77c4-7f12-4252-8f70-e59c79442a65",
       "name": "Monta sincronização"
     },
     {
@@ -396,7 +395,7 @@
         940,
         -60
       ],
-      "id": "f164c193-66dd-427c-a231-d6da8dbb6c5e",
+      "id": "ccde6ea9-367d-4487-9b9a-e98d68e96b0c",
       "name": "Gravar sincronização"
     }
   ],
