@@ -1,0 +1,441 @@
+"use client"
+
+/**
+ * Dashboard > Agendamentos: indicadores do time de agendamento (fase 4).
+ * Comparecimento, não comparecimento, encaixe, agendados no dia, pontualidade,
+ * cancelados, agendados × corpo médico por faixa de horário e recortes por
+ * empresa e tipo de compromisso. Respeita o período e o turno do dashboard.
+ */
+
+import { useMemo, useState } from "react"
+import { useQuery } from "@tanstack/react-query"
+import { format } from "date-fns"
+import { ArrowDown, ArrowUp, ArrowUpDown, Info, RefreshCcw, Search } from "lucide-react"
+import {
+    Bar,
+    BarChart,
+    CartesianGrid,
+    ComposedChart,
+    Legend,
+    Line,
+    ResponsiveContainer,
+    Tooltip,
+    XAxis,
+    YAxis,
+} from "recharts"
+
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Input } from "@/components/ui/input"
+import { cn } from "@/lib/utils"
+import type { Turno } from "@/lib/turno"
+import {
+    calcularIndicadoresAgendamento,
+    carregarIndicadoresAgendamento,
+    formatarPercentual,
+    TOLERANCIA_PONTUALIDADE_MIN,
+    type LinhaFaixa,
+    type LinhaRecorte,
+} from "@/lib/indicadores-agendamento"
+
+const COR = {
+    compareceram: "#10b981",
+    faltas: "#ef4444",
+    pendentes: "#94a3b8",
+    encaixes: "#f59e0b",
+    agendados: "#3b82f6",
+    chegadas: "#f59e0b",
+    escala: "#a78bfa",
+    atendendo: "#7c3aed",
+}
+
+/** Não comparecimento: até 10% verde, até 20% âmbar, acima vermelho. */
+function classeFalta(taxa: number | null): string {
+    if (taxa === null) return "bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400"
+    if (taxa < 0.1) return "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300"
+    if (taxa < 0.2) return "bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300"
+    return "bg-red-100 text-red-700 dark:bg-red-500/20 dark:text-red-300"
+}
+
+export function AgendamentosDashboard({
+    unidadeId,
+    dataInicio,
+    dataFim,
+    periodo,
+    turno,
+}: {
+    unidadeId: string
+    dataInicio: Date
+    dataFim: Date
+    periodo: string
+    turno: Turno
+}) {
+    const inicio = format(dataInicio, "yyyy-MM-dd")
+    const fim = format(dataFim, "yyyy-MM-dd")
+
+    const { data: dados, isFetching, error } = useQuery({
+        queryKey: ["dashboard", "agendamentos", inicio, fim, unidadeId],
+        queryFn: () => carregarIndicadoresAgendamento(unidadeId, inicio, fim),
+        enabled: !!unidadeId,
+        placeholderData: (anterior) => anterior,
+        staleTime: 30000,
+        refetchOnWindowFocus: false,
+    })
+
+    const ind = useMemo(() => (dados ? calcularIndicadoresAgendamento(dados, turno) : null), [dados, turno])
+
+    if (error) {
+        return (
+            <Card className="dark:border-gray-800 dark:bg-gray-900">
+                <CardContent className="p-6 text-center text-sm text-red-500">
+                    Não foi possível carregar os indicadores de agendamento.
+                </CardContent>
+            </Card>
+        )
+    }
+
+    if (!ind) {
+        return (
+            <div className="flex items-center justify-center gap-2 p-10 text-sm text-gray-500">
+                <RefreshCcw className="h-4 w-4 animate-spin" /> Carregando indicadores...
+            </div>
+        )
+    }
+
+    const pont = ind.pontualidade
+    const totalPont = pont.adiantados + pont.noHorario + pont.atrasados
+
+    return (
+        <div className="space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs text-gray-500">
+                    Agendamentos do SOC × atendimentos de <b>{periodo}</b>. Faltas contam só dias encerrados; agendados de hoje que ainda não chegaram ficam como pendentes.
+                </p>
+                {isFetching && <RefreshCcw className="h-3.5 w-3.5 animate-spin text-emerald-500" />}
+            </div>
+
+            {/* RESUMO */}
+            <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+                <Indicador titulo="Agendados" valor={String(ind.agendados)} detalhe={ind.pendentes ? `${ind.pendentes} ainda não chegaram hoje` : "no período"} />
+                <Indicador
+                    titulo="Comparecimento"
+                    valor={formatarPercentual(ind.taxaComparecimento)}
+                    cor={COR.compareceram}
+                    detalhe={`${ind.compareceram} compareceram`}
+                    barra={ind.taxaComparecimento}
+                />
+                <Indicador
+                    titulo="Não comparecimento"
+                    valor={formatarPercentual(ind.taxaFalta)}
+                    cor={COR.faltas}
+                    detalhe={`${ind.faltas} faltas em dias encerrados${ind.atrasadosHoje ? ` · hoje, ${ind.atrasadosHoje} com horário passado e ainda sem chegar` : ""}`}
+                    barra={ind.taxaFalta}
+                />
+                <Indicador
+                    titulo="Encaixe"
+                    valor={formatarPercentual(ind.taxaEncaixe)}
+                    cor={COR.encaixes}
+                    detalhe={`${ind.encaixes} de ${ind.atendimentos} atendimentos sem agendamento`}
+                    barra={ind.taxaEncaixe}
+                />
+                <Indicador
+                    titulo="Agendados no dia"
+                    valor={String(ind.agendadosNoDia)}
+                    detalhe={`${formatarPercentual(ind.agendados ? ind.agendadosNoDia / ind.agendados : null)} dos agendados (sem antecedência)`}
+                />
+                <Indicador titulo="Cancelados / remarcados" valor={String(ind.cancelados)} detalhe="saíram da agenda do SOC" />
+                <Indicador
+                    titulo="Pontualidade"
+                    valor={formatarPercentual(totalPont ? pont.noHorario / totalPont : null)}
+                    detalhe={`no horário (±${TOLERANCIA_PONTUALIDADE_MIN} min) · ${pont.adiantados} adiantados · ${pont.atrasados} atrasados`}
+                    barra={totalPont ? pont.noHorario / totalPont : null}
+                    cor="#0ea5e9"
+                />
+                <Indicador titulo="Atraso médio" valor={pont.atrasoMedio === null ? "—" : `${pont.atrasoMedio} min`} detalhe="de quem chegou depois do horário" />
+            </div>
+
+            {/* POR DIA */}
+            <Card className="dark:border-gray-800 dark:bg-gray-900">
+                <CardHeader className="border-b p-3 dark:border-gray-800">
+                    <CardTitle className="text-sm font-black uppercase text-gray-600 dark:text-gray-100">Comparecimento e encaixes por dia</CardTitle>
+                </CardHeader>
+                <CardContent className="p-3">
+                    {ind.porDia.length === 0 ? (
+                        <Vazio />
+                    ) : (
+                        <div className="h-72">
+                            <ResponsiveContainer>
+                                <BarChart data={ind.porDia.map((d) => ({ ...d, dia: d.data.slice(8, 10) + "/" + d.data.slice(5, 7) }))}>
+                                    <CartesianGrid strokeDasharray="3 3" vertical={false} strokeOpacity={0.3} />
+                                    <XAxis dataKey="dia" fontSize={11} />
+                                    <YAxis allowDecimals={false} fontSize={11} />
+                                    <Tooltip cursor={{ fillOpacity: 0.08 }} />
+                                    <Legend wrapperStyle={{ fontSize: 11 }} />
+                                    <Bar dataKey="compareceram" name="Compareceram" stackId="ag" fill={COR.compareceram} isAnimationActive={false} />
+                                    <Bar dataKey="faltas" name="Faltas" stackId="ag" fill={COR.faltas} isAnimationActive={false} />
+                                    <Bar dataKey="pendentes" name="Pendentes" stackId="ag" fill={COR.pendentes} radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                                    <Bar dataKey="encaixes" name="Encaixes" fill={COR.encaixes} radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                                </BarChart>
+                            </ResponsiveContainer>
+                        </div>
+                    )}
+                </CardContent>
+            </Card>
+
+            {/* CORPO MÉDICO */}
+            <CorpoMedico faixas={ind.porFaixa} />
+
+            {/* RECORTES */}
+            <div className="grid grid-cols-1 gap-6 2xl:grid-cols-2">
+                <TabelaRecorte titulo="Por empresa" coluna="Empresa" linhas={ind.porEmpresa} busca />
+                <TabelaRecorte titulo="Por tipo de compromisso" coluna="Tipo" linhas={ind.porTipo} />
+            </div>
+        </div>
+    )
+}
+
+function Indicador({ titulo, valor, cor, detalhe, barra }: { titulo: string; valor: string; cor?: string; detalhe?: string; barra?: number | null }) {
+    return (
+        <Card className="overflow-hidden dark:border-gray-800 dark:bg-gray-900" style={cor ? { borderTop: `3px solid ${cor}` } : undefined}>
+            <CardContent className="p-4 text-center">
+                <p className="text-[10px] font-black uppercase tracking-widest text-gray-500">{titulo}</p>
+                <p className="text-2xl font-black tabular-nums text-gray-900 dark:text-white" style={cor ? { color: cor } : undefined}>
+                    {valor}
+                </p>
+                {barra !== undefined && (
+                    <div className="mx-auto mt-2 h-1.5 w-full max-w-40 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
+                        <div className="h-full rounded-full" style={{ width: `${Math.min(100, (barra ?? 0) * 100)}%`, backgroundColor: cor }} />
+                    </div>
+                )}
+                {detalhe && <p className="mt-1.5 text-[10px] text-gray-500">{detalhe}</p>}
+            </CardContent>
+        </Card>
+    )
+}
+
+function Vazio() {
+    return <p className="p-6 text-center text-xs text-gray-500">Sem agendamentos ou atendimentos no período.</p>
+}
+
+/** Agendados e chegadas por hora contra os profissionais da escala e os que atenderam de fato. */
+function CorpoMedico({ faixas }: { faixas: LinhaFaixa[] }) {
+    const visiveis = faixas.filter((f) => f.agendados || f.chegadas || f.escala || f.atendendo)
+    const maxCarga = Math.max(0, ...visiveis.map((f) => f.agendadosPorProfissional ?? 0))
+
+    return (
+        <Card className="dark:border-gray-800 dark:bg-gray-900">
+            <CardHeader className="space-y-2 border-b p-3 dark:border-gray-800">
+                <CardTitle className="text-sm font-black uppercase text-gray-600 dark:text-gray-100">Aderência ao corpo médico por faixa de horário</CardTitle>
+                <div className="flex gap-2 rounded-lg bg-slate-50 p-2 text-[11px] text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">
+                    <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-500" />
+                    <p>
+                        Médias por dia. <b>Escala</b>: profissionais ativos (sem recepção) cujo horário de trabalho cadastrado em Configurações &gt; Salas e Profissionais cobre a faixa.{" "}
+                        <b>Atendendo</b>: profissionais diferentes que de fato iniciaram algum exame na faixa. <b>Agendados por profissional</b>: agendados ÷ atendendo (ou ÷ escala, se ninguém atendeu);
+                        quanto mais escuro, mais carregada a faixa. Faixa com agendados e sem profissional aparece em vermelho.
+                    </p>
+                </div>
+            </CardHeader>
+            <CardContent className="grid grid-cols-1 gap-4 p-3 xl:grid-cols-5">
+                <div className="h-80 xl:col-span-3">
+                    {visiveis.length === 0 ? (
+                        <Vazio />
+                    ) : (
+                        <ResponsiveContainer>
+                            <ComposedChart data={faixas}>
+                                <CartesianGrid strokeDasharray="3 3" vertical={false} strokeOpacity={0.3} />
+                                <XAxis dataKey="faixa" fontSize={11} />
+                                <YAxis fontSize={11} />
+                                <Tooltip cursor={{ fillOpacity: 0.08 }} />
+                                <Legend wrapperStyle={{ fontSize: 11 }} />
+                                <Bar dataKey="agendados" name="Agendados / dia" fill={COR.agendados} radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                                <Bar dataKey="chegadas" name="Chegadas / dia" fill={COR.chegadas} radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                                <Line dataKey="escala" name="Profissionais na escala" stroke={COR.escala} strokeDasharray="5 4" strokeWidth={2} dot={false} type="stepAfter" isAnimationActive={false} />
+                                <Line dataKey="atendendo" name="Profissionais atendendo" stroke={COR.atendendo} strokeWidth={2} dot={{ r: 2 }} isAnimationActive={false} />
+                            </ComposedChart>
+                        </ResponsiveContainer>
+                    )}
+                </div>
+                <div className="overflow-x-auto rounded-lg border border-gray-100 xl:col-span-2 dark:border-gray-800">
+                    <table className="w-full text-xs">
+                        <thead className="bg-gray-50 text-[10px] uppercase tracking-wide text-gray-500 dark:bg-gray-800/50">
+                            <tr>
+                                <th className="p-2 text-left">Faixa</th>
+                                <th className="p-2 text-right">Agend.</th>
+                                <th className="p-2 text-right">Cheg.</th>
+                                <th className="p-2 text-right">Escala</th>
+                                <th className="p-2 text-right">Atend.</th>
+                                <th className="p-2 text-right">Agend./prof.</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {visiveis.map((f) => {
+                                const semProfissional = f.agendados > 0 && f.agendadosPorProfissional === null
+                                const intensidade = maxCarga && f.agendadosPorProfissional ? f.agendadosPorProfissional / maxCarga : 0
+                                return (
+                                    <tr key={f.faixa} className="border-t tabular-nums dark:border-gray-800">
+                                        <td className="p-2 font-black">{f.faixa}</td>
+                                        <td className="p-2 text-right">{f.agendados.toLocaleString("pt-BR")}</td>
+                                        <td className="p-2 text-right">{f.chegadas.toLocaleString("pt-BR")}</td>
+                                        <td className="p-2 text-right text-slate-500">{f.escala}</td>
+                                        <td className="p-2 text-right font-bold">{f.atendendo.toLocaleString("pt-BR")}</td>
+                                        <td className="p-1.5 text-right">
+                                            {semProfissional ? (
+                                                <span className="rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-black uppercase text-red-700 dark:bg-red-500/20 dark:text-red-300">sem prof.</span>
+                                            ) : f.agendadosPorProfissional === null ? (
+                                                <span className="text-slate-400">—</span>
+                                            ) : (
+                                                <span
+                                                    className={cn("inline-block min-w-10 rounded px-1.5 py-0.5 text-center font-black", intensidade > 0.6 && "text-white")}
+                                                    style={{ backgroundColor: `rgba(59, 130, 246, ${0.12 + intensidade * 0.78})` }}
+                                                >
+                                                    {f.agendadosPorProfissional.toLocaleString("pt-BR")}
+                                                </span>
+                                            )}
+                                        </td>
+                                    </tr>
+                                )
+                            })}
+                        </tbody>
+                    </table>
+                </div>
+            </CardContent>
+        </Card>
+    )
+}
+
+type ColunaRecorte = "rotulo" | "agendados" | "compareceram" | "faltas" | "taxaFalta"
+
+function TabelaRecorte({ titulo, coluna, linhas, busca = false }: { titulo: string; coluna: string; linhas: LinhaRecorte[]; busca?: boolean }) {
+    const [termo, setTermo] = useState("")
+    const [ordem, setOrdem] = useState<{ coluna: ColunaRecorte; direcao: "asc" | "desc" }>({ coluna: "agendados", direcao: "desc" })
+
+    const ordenar = (c: ColunaRecorte) =>
+        setOrdem((atual) => (atual.coluna === c ? { coluna: c, direcao: atual.direcao === "asc" ? "desc" : "asc" } : { coluna: c, direcao: c === "rotulo" ? "asc" : "desc" }))
+
+    const filtradas = useMemo(() => {
+        const t = termo.trim().toLowerCase()
+        const lista = t ? linhas.filter((l) => l.rotulo.toLowerCase().includes(t) || l.chave.includes(t)) : [...linhas]
+        const sinal = ordem.direcao === "asc" ? 1 : -1
+        return lista.sort((a, b) => {
+            if (ordem.coluna === "rotulo") return sinal * a.rotulo.localeCompare(b.rotulo, "pt-BR")
+            return sinal * (((a[ordem.coluna] as number | null) ?? -1) - ((b[ordem.coluna] as number | null) ?? -1))
+        })
+    }, [linhas, termo, ordem])
+
+    const totais = filtradas.reduce(
+        (t, l) => ({ agendados: t.agendados + l.agendados, compareceram: t.compareceram + l.compareceram, faltas: t.faltas + l.faltas, pendentes: t.pendentes + l.pendentes }),
+        { agendados: 0, compareceram: 0, faltas: 0, pendentes: 0 }
+    )
+    const taxaTotal = totais.compareceram + totais.faltas ? totais.faltas / (totais.compareceram + totais.faltas) : null
+
+    const th = (c: ColunaRecorte, texto: string, alinhar: "left" | "right" = "right") => (
+        <ThOrdenavel coluna={c} ativa={ordem.coluna === c} direcao={ordem.direcao} alinhar={alinhar} onClick={() => ordenar(c)}>
+            {texto}
+        </ThOrdenavel>
+    )
+
+    return (
+        <Card className="overflow-hidden dark:border-gray-800 dark:bg-gray-900">
+            <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 border-b p-3 dark:border-gray-800">
+                <CardTitle className="text-sm font-black uppercase text-gray-600 dark:text-gray-100">
+                    {titulo} <span className="text-[11px] font-bold text-gray-400">({filtradas.length})</span>
+                </CardTitle>
+                {busca && (
+                    <div className="flex items-center gap-1.5 rounded-lg border px-2 dark:border-gray-700">
+                        <Search className="h-3.5 w-3.5 text-gray-400" />
+                        <Input value={termo} onChange={(e) => setTermo(e.target.value)} placeholder="Buscar empresa ou código" className="h-8 w-56 border-none px-1 text-xs shadow-none" />
+                    </div>
+                )}
+            </CardHeader>
+            <CardContent className="p-0">
+                {linhas.length === 0 ? (
+                    <Vazio />
+                ) : (
+                    <div className="max-h-[480px] overflow-auto">
+                        <table className="w-full text-xs">
+                            <thead className="sticky top-0 z-10 bg-gray-50 text-[10px] text-gray-500 dark:bg-gray-800">
+                                <tr>
+                                    {th("rotulo", coluna, "left")}
+                                    {th("agendados", "Agendados")}
+                                    <th className="p-2 text-left uppercase">Distribuição</th>
+                                    {th("compareceram", "Vieram")}
+                                    {th("faltas", "Faltas")}
+                                    {th("taxaFalta", "Não comparec.")}
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {filtradas.map((l) => (
+                                    <tr key={l.chave} className="border-t tabular-nums hover:bg-gray-50 dark:border-gray-800 dark:hover:bg-gray-800/40">
+                                        <td className="max-w-64 truncate p-2 font-bold" title={l.rotulo}>{l.rotulo}</td>
+                                        <td className="p-2 text-right font-black">{l.agendados}</td>
+                                        <td className="p-2"><BarraComparecimento linha={l} /></td>
+                                        <td className="p-2 text-right text-emerald-600">{l.compareceram}</td>
+                                        <td className="p-2 text-right text-red-500">{l.faltas}</td>
+                                        <td className="p-2 text-right">
+                                            <span className={cn("inline-block min-w-14 rounded-full px-2 py-0.5 text-center text-[11px] font-black", classeFalta(l.taxaFalta))}>
+                                                {formatarPercentual(l.taxaFalta)}
+                                            </span>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                            <tfoot className="sticky bottom-0 bg-gray-100 font-black tabular-nums dark:bg-gray-800">
+                                <tr className="border-t-2 dark:border-gray-700">
+                                    <td className="p-2 uppercase text-[10px] text-gray-500">Total</td>
+                                    <td className="p-2 text-right">{totais.agendados}</td>
+                                    <td className="p-2"><BarraComparecimento linha={totais} /></td>
+                                    <td className="p-2 text-right text-emerald-600">{totais.compareceram}</td>
+                                    <td className="p-2 text-right text-red-500">{totais.faltas}</td>
+                                    <td className="p-2 text-right">
+                                        <span className={cn("inline-block min-w-14 rounded-full px-2 py-0.5 text-center text-[11px]", classeFalta(taxaTotal))}>{formatarPercentual(taxaTotal)}</span>
+                                    </td>
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+                )}
+            </CardContent>
+        </Card>
+    )
+}
+
+function ThOrdenavel({
+    ativa,
+    direcao,
+    alinhar,
+    onClick,
+    children,
+}: {
+    coluna: ColunaRecorte
+    ativa: boolean
+    direcao: "asc" | "desc"
+    alinhar: "left" | "right"
+    onClick: () => void
+    children: string
+}) {
+    return (
+        <th className={cn("p-2", alinhar === "left" ? "text-left" : "text-right")}>
+            <button type="button" onClick={onClick} className={cn("inline-flex items-center gap-1 uppercase hover:text-blue-600", ativa && "text-blue-600")}>
+                {children}
+                {!ativa ? <ArrowUpDown className="h-3 w-3 opacity-40" /> : direcao === "asc" ? <ArrowUp className="h-3 w-3" /> : <ArrowDown className="h-3 w-3" />}
+            </button>
+        </th>
+    )
+}
+
+/** Barra empilhada: vieram (verde), faltas (vermelho), pendentes (cinza). */
+function BarraComparecimento({ linha }: { linha: { agendados: number; compareceram: number; faltas: number; pendentes: number } }) {
+    const total = linha.compareceram + linha.faltas + linha.pendentes
+    if (!total) return <span className="text-gray-400">—</span>
+    const partes: [number, string, string][] = [
+        [linha.compareceram, COR.compareceram, "Vieram"],
+        [linha.faltas, COR.faltas, "Faltas"],
+        [linha.pendentes, COR.pendentes, "Pendentes"],
+    ]
+    return (
+        <div className="flex h-2 min-w-28 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
+            {partes.map(([qtd, cor, nome]) =>
+                qtd > 0 ? <div key={nome} title={`${nome}: ${qtd}`} style={{ width: `${(qtd / total) * 100}%`, backgroundColor: cor }} /> : null
+            )}
+        </div>
+    )
+}

@@ -107,7 +107,7 @@ Configuração de exibição do grupo (`/configuracoes/grupos-especialidades`):
 2. Confirme chamada, nova chamada, não atendido, cancelamento do temporizador e finalização.
 3. Teste paciente bloqueado por outro profissional e paciente da sessão atual.
 4. Confira exames obrigatórios e não obrigatórios.
-5. Valide os quatro tipos de grupo, a exibição por especialidade da fila e `exibir_fila`, pesquisa, tipo de senha e ordenação.
+5. Valide os quatro tipos de grupo, a exibição por especialidade da fila e `exibir_fila`, pesquisa, tipo de senha e ordenação (inclusive com "Agendados no SOC primeiro" na unidade: ver [agendamentos.md](agendamentos.md#prioridade-nas-filas-fase-3)).
 6. Confirme isolamento por `unidade_id` e atualização SSE.
 7. Execute `npx tsc --noEmit`, lint direcionado e build.
 
