@@ -557,7 +557,7 @@ export default function PaginaRelatorio() {
             <div className="min-h-screen rounded-xl bg-gray-500/20 p-2">
                 <div className='w-full mx-auto space-y-6'>
                     {/* HEADER */}
-                    <div className="bg-gray-900 rounded-2xl p-4 flex justify-between items-center border border-gray-700 shadow-xl">
+                    <div className="bg-gray-900 rounded-2xl p-4 flex flex-col gap-3 md:flex-row md:justify-between md:items-center border border-gray-700 shadow-xl">
                         <div className="flex items-center gap-4">
                             <div className="bg-blue-500/20 p-3 rounded-xl text-blue-400">
                                 <Monitor className="w-6 h-6" />
@@ -567,7 +567,7 @@ export default function PaginaRelatorio() {
                                 <p className="text-gray-500 text-[10px] font-bold uppercase tracking-widest italic">Análise de Fluxo e Tempo</p>
                             </div>
                         </div>
-                        <div className='flex items-center gap-1'>
+                        <div className='flex flex-wrap items-center gap-1'>
                             <Button
                                 onClick={() => setOpenGrupo(true)}
                                 className='bg-blue-600 hover:bg-blue-800'

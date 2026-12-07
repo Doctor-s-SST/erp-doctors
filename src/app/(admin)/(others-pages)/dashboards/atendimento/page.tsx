@@ -337,10 +337,10 @@ export default function DashboardPage() {
                     </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-3">
+                <div className="flex w-full min-w-0 flex-wrap items-center gap-3 lg:w-auto">
                     {/* SEÇÃO: ATENDIMENTO, GESTÃO DE PRODUTIVIDADE OU AGENDAMENTOS */}
-                    <Tabs value={secao} onValueChange={(v) => setSecao(v as SecaoDashboard)} className="bg-gray-800 p-1 rounded-lg border border-gray-700">
-                        <TabsList className="bg-transparent h-8 gap-1">
+                    <Tabs value={secao} onValueChange={(v) => setSecao(v as SecaoDashboard)} className="max-w-full overflow-x-auto bg-gray-800 p-1 rounded-lg border border-gray-700">
+                        <TabsList className="bg-transparent group-data-horizontal/tabs:h-auto min-h-8 max-w-full flex-wrap justify-start gap-1">
                             <TabsTrigger value="atendimento" className="data-[state=active]:bg-gray-600 text-[10px] uppercase text-white font-bold">Atendimento</TabsTrigger>
                             <TabsTrigger value="gestao-tempo" className="data-[state=active]:bg-amber-600 text-[10px] uppercase text-white font-bold">Gestão de Produtividade</TabsTrigger>
                             <TabsTrigger value="agendamentos" className="data-[state=active]:bg-sky-600 text-[10px] uppercase text-white font-bold">Agendamentos</TabsTrigger>
@@ -348,8 +348,8 @@ export default function DashboardPage() {
                     </Tabs>
 
                     {/* TURNO: VALE PARA TODAS AS ABAS */}
-                    <Tabs value={turno} onValueChange={(v) => setTurno(v as Turno)} className="bg-gray-800 p-1 rounded-lg border border-gray-700">
-                        <TabsList className="bg-transparent h-8 gap-1">
+                    <Tabs value={turno} onValueChange={(v) => setTurno(v as Turno)} className="max-w-full overflow-x-auto bg-gray-800 p-1 rounded-lg border border-gray-700">
+                        <TabsList className="bg-transparent group-data-horizontal/tabs:h-auto min-h-8 max-w-full flex-wrap justify-start gap-1">
                             {(["dia", "manha", "tarde"] as const).map((t) => (
                                 <TabsTrigger
                                     key={t}
@@ -364,8 +364,8 @@ export default function DashboardPage() {
                     </Tabs>
 
                     {/* TABS DE VISUALIZAÇÃO */}
-                    <Tabs value={view} onValueChange={(v) => handleViewChange(v as DashboardView)} className="bg-gray-800 p-1 rounded-lg border border-gray-700">
-                        <TabsList className="bg-transparent h-8 gap-1">
+                    <Tabs value={view} onValueChange={(v) => handleViewChange(v as DashboardView)} className="max-w-full overflow-x-auto bg-gray-800 p-1 rounded-lg border border-gray-700">
+                        <TabsList className="bg-transparent group-data-horizontal/tabs:h-auto min-h-8 max-w-full flex-wrap justify-start gap-1">
                             <TabsTrigger value="geral" className="data-[state=active]:bg-emerald-600 text-[10px] uppercase text-white font-bold">Período</TabsTrigger>
                             <TabsTrigger value="diario" className="data-[state=active]:bg-blue-600 text-[10px] uppercase text-white font-bold">Diário</TabsTrigger>
                             <TabsTrigger value="mensal" className="data-[state=active]:bg-purple-600 text-[10px] uppercase text-white font-bold">Mensal</TabsTrigger>
@@ -373,7 +373,7 @@ export default function DashboardPage() {
                     </Tabs>
 
                     {/* SELETOR DE DATA ADAPTATIVO */}
-                    <div className="flex items-center gap-2 bg-black/40 p-1.5 rounded-lg border border-gray-700">
+                    <div className="flex max-w-full items-center gap-2 bg-black/40 p-1.5 rounded-lg border border-gray-700">
                         <FiltroPeriodoDashboard
                             view={view}
                             dataInicio={dataInicio}

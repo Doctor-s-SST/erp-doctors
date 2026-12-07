@@ -673,8 +673,11 @@ export default function PaginaRelatorio() {
                                 shadow-2xl
                                 p-4
                                 flex
-                                justify-between
-                                items-center
+                                flex-col
+                                gap-3
+                                md:flex-row
+                                md:justify-between
+                                md:items-center
                                 border
                                 border-gray-700">
                         <div className="flex items-center gap-4">
@@ -686,7 +689,7 @@ export default function PaginaRelatorio() {
                                 <p className="text-gray-500 text-[10px] font-bold uppercase tracking-widest italic">Análise de atendimentos com exames pendentes</p>
                             </div>
                         </div>
-                        <div className='flex items-center gap-1'>
+                        <div className='flex flex-wrap items-center gap-1'>
                             <Button
                                 onClick={() => setOpenGrupo(true)}
                                 className='bg-blue-600 hover:bg-blue-800'

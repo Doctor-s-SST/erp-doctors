@@ -34,11 +34,6 @@ interface LinhaAtendimento {
     status: string | null
 }
 
-interface Jornada {
-    hora_inicio: string | null
-    hora_fim: string | null
-}
-
 /** Exame iniciado por um profissional (para saber quem atendeu em cada hora). */
 interface LinhaExameIniciado {
     profissional: string | null
@@ -48,7 +43,6 @@ interface LinhaExameIniciado {
 export interface DadosIndicadoresAgendamento {
     agendamentos: LinhaAgendamento[]
     atendimentos: LinhaAtendimento[]
-    jornadas: Jornada[]
     exames: LinhaExameIniciado[]
 }
 
@@ -70,13 +64,13 @@ function diaSeguinte(data: string): string {
     return d.toISOString().slice(0, 10)
 }
 
-/** Carrega agendamentos, atendimentos, jornadas e exames iniciados (inicio e fim: yyyy-mm-dd). */
+/** Carrega agendamentos, atendimentos e exames iniciados (inicio e fim: yyyy-mm-dd). */
 export async function carregarIndicadoresAgendamento(unidadeId: string, inicio: string, fim: string): Promise<DadosIndicadoresAgendamento> {
     // Brasil sem horário de verão: o dia de São Paulo é UTC-3.
     const inicioTs = `${inicio}T00:00:00-03:00`
     const fimTs = `${diaSeguinte(fim)}T00:00:00-03:00`
 
-    const [agendamentos, atendimentos, jornadas, exames] = await Promise.all([
+    const [agendamentos, atendimentos, exames] = await Promise.all([
         paginar<LinhaAgendamento>((de, ate) => supabase
             .from("agendamentos")
             .select("data, horario, codigo_empresa, nome_empresa, tipo_compromisso, atendimento_id, removido_soc_em, primeira_sincronizacao_em")
@@ -93,15 +87,6 @@ export async function carregarIndicadoresAgendamento(unidadeId: string, inicio: 
             .lt("created_at", fimTs)
             .order("id")
             .range(de, ate)),
-        supabase
-            .from("profissionais")
-            .select("hora_inicio, hora_fim, recepcao")
-            .eq("unidade_id", unidadeId)
-            .eq("ativo", true)
-            .then(({ data, error }) => {
-                if (error) throw error
-                return ((data || []) as (Jornada & { recepcao: boolean | null })[]).filter((p) => !p.recepcao)
-            }),
         paginar<LinhaExameIniciado>((de, ate) => supabase
             .from("atendimento_exames")
             .select("profissional, iniciado_em")
@@ -112,7 +97,7 @@ export async function carregarIndicadoresAgendamento(unidadeId: string, inicio: 
             .range(de, ate)),
     ])
 
-    return { agendamentos, atendimentos, jornadas, exames }
+    return { agendamentos, atendimentos, exames }
 }
 
 // ---------------------------------------------------------------- cálculo
@@ -150,12 +135,12 @@ export interface LinhaFaixa {
     /** Médias por dia com movimento no período. */
     agendados: number
     chegadas: number
-    /** Profissionais ativos (exceto recepção) com jornada cobrindo a faixa (cadastro). */
-    escala: number
     /** Média de profissionais diferentes que iniciaram algum exame na faixa (real). */
     atendendo: number
-    /** Agendados por profissional atendendo (ou da escala, se ninguém atendeu). */
+    /** Agendados por profissional atendendo (null se ninguém atendeu). */
     agendadosPorProfissional: number | null
+    /** Houve agendados e chegadas na faixa, mas nenhum profissional atendeu. */
+    semProfissional: boolean
 }
 
 export interface IndicadoresAgendamento extends ContagemComparecimento {
@@ -183,8 +168,9 @@ function novaContagem(): ContagemComparecimento {
     return { agendados: 0, compareceram: 0, faltas: 0, pendentes: 0 }
 }
 
+/** Médias por faixa em números inteiros. */
 function arredondar(valor: number): number {
-    return Math.round(valor * 10) / 10
+    return Math.round(valor)
 }
 
 /**
@@ -328,22 +314,16 @@ export function calcularIndicadoresAgendamento(
     const horaFinal = turno === "manha" ? HORA_CORTE_TURNO - 1 : HORA_FINAL
     const porFaixa: LinhaFaixa[] = []
     for (let hora = horaInicial; hora <= horaFinal; hora++) {
-        const inicioFaixa = hora * 60
-        const escala = dados.jornadas.filter((j) => {
-            const ini = minutosDoHorario(j.hora_inicio)
-            const fim = minutosDoHorario(j.hora_fim)
-            return ini !== null && fim !== null && ini <= inicioFaixa && fim > inicioFaixa
-        }).length
         const agendados = (agendadosPorHora.get(hora) ?? 0) / qtdDias
+        const chegadas = (chegadasPorHora.get(hora) ?? 0) / qtdDias
         const atendendo = (atendendoPorHora.get(hora) ?? 0) / qtdDias
-        const base = atendendo > 0 ? atendendo : escala
         porFaixa.push({
             faixa: `${String(hora).padStart(2, "0")}h`,
             agendados: arredondar(agendados),
-            chegadas: arredondar((chegadasPorHora.get(hora) ?? 0) / qtdDias),
-            escala,
+            chegadas: arredondar(chegadas),
             atendendo: arredondar(atendendo),
-            agendadosPorProfissional: base > 0 ? arredondar(agendados / base) : null,
+            agendadosPorProfissional: atendendo > 0 ? arredondar(agendados / atendendo) : null,
+            semProfissional: agendados > 0 && chegadas > 0 && atendendo === 0,
         })
     }
 
@@ -377,5 +357,5 @@ export function calcularIndicadoresAgendamento(
 }
 
 export function formatarPercentual(valor: number | null): string {
-    return valor === null ? "—" : `${(valor * 100).toFixed(1).replace(".", ",")}%`
+    return valor === null ? "—" : `${Math.round(valor * 100)}%`
 }

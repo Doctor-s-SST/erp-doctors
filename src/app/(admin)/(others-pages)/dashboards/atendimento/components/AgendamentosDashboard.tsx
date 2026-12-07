@@ -15,9 +15,9 @@ import {
     Bar,
     BarChart,
     CartesianGrid,
-    ComposedChart,
+    Cell,
+    LabelList,
     Legend,
-    Line,
     ResponsiveContainer,
     Tooltip,
     XAxis,
@@ -44,8 +44,6 @@ const COR = {
     encaixes: "#f59e0b",
     agendados: "#3b82f6",
     chegadas: "#f59e0b",
-    escala: "#a78bfa",
-    atendendo: "#7c3aed",
 }
 
 /** Não comparecimento: até 10% verde, até 20% âmbar, acima vermelho. */
@@ -216,10 +214,19 @@ function Vazio() {
     return <p className="p-6 text-center text-xs text-gray-500">Sem agendamentos ou atendimentos no período.</p>
 }
 
-/** Agendados e chegadas por hora contra os profissionais da escala e os que atenderam de fato. */
+/** Agendados e chegadas por hora contra os profissionais que atenderam de fato. */
 function CorpoMedico({ faixas }: { faixas: LinhaFaixa[] }) {
-    const visiveis = faixas.filter((f) => f.agendados || f.chegadas || f.escala || f.atendendo)
+    const visiveis = faixas.filter((f) => f.agendados || f.chegadas || f.atendendo)
     const maxCarga = Math.max(0, ...visiveis.map((f) => f.agendadosPorProfissional ?? 0))
+    // Eixo do primeiro ao último horário com movimento (sem as pontas vazias).
+    const comMovimento = (f: LinhaFaixa) => f.agendados > 0 || f.chegadas > 0 || f.atendendo > 0
+    const primeiro = faixas.findIndex(comMovimento)
+    const ultimo = faixas.length - 1 - [...faixas].reverse().findIndex(comMovimento)
+    const grafico = (primeiro < 0 ? [] : faixas.slice(primeiro, ultimo + 1)).map((f) => ({
+        ...f,
+        carga: f.agendadosPorProfissional ?? 0,
+        alerta: f.semProfissional ? 1 : 0,
+    }))
 
     return (
         <Card className="dark:border-gray-800 dark:bg-gray-900">
@@ -228,30 +235,55 @@ function CorpoMedico({ faixas }: { faixas: LinhaFaixa[] }) {
                 <div className="flex gap-2 rounded-lg bg-slate-50 p-2 text-[11px] text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">
                     <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-500" />
                     <p>
-                        Médias por dia. <b>Escala</b>: profissionais ativos (sem recepção) cujo horário de trabalho cadastrado em Configurações &gt; Salas e Profissionais cobre a faixa.{" "}
-                        <b>Atendendo</b>: profissionais diferentes que de fato iniciaram algum exame na faixa. <b>Agendados por profissional</b>: agendados ÷ atendendo (ou ÷ escala, se ninguém atendeu);
-                        quanto mais escuro, mais carregada a faixa. Faixa com agendados e sem profissional aparece em vermelho.
+                        Médias por dia. <b>Atendendo</b>: profissionais diferentes que de fato iniciaram algum exame na faixa. <b>Agendados por profissional</b>: agendados ÷ atendendo;
+                        quanto mais alta e escura a barra, mais carregada a faixa. Faixa em que pacientes agendados chegaram e ninguém atendeu aparece como &quot;sem prof.&quot; em vermelho.
                     </p>
                 </div>
             </CardHeader>
             <CardContent className="grid grid-cols-1 gap-4 p-3 xl:grid-cols-5">
-                <div className="h-80 xl:col-span-3">
-                    {visiveis.length === 0 ? (
+                <div className="space-y-3 xl:col-span-3">
+                    {grafico.length === 0 ? (
                         <Vazio />
                     ) : (
-                        <ResponsiveContainer>
-                            <ComposedChart data={faixas}>
-                                <CartesianGrid strokeDasharray="3 3" vertical={false} strokeOpacity={0.3} />
-                                <XAxis dataKey="faixa" fontSize={11} />
-                                <YAxis fontSize={11} />
-                                <Tooltip cursor={{ fillOpacity: 0.08 }} />
-                                <Legend wrapperStyle={{ fontSize: 11 }} />
-                                <Bar dataKey="agendados" name="Agendados / dia" fill={COR.agendados} radius={[4, 4, 0, 0]} isAnimationActive={false} />
-                                <Bar dataKey="chegadas" name="Chegadas / dia" fill={COR.chegadas} radius={[4, 4, 0, 0]} isAnimationActive={false} />
-                                <Line dataKey="escala" name="Profissionais na escala" stroke={COR.escala} strokeDasharray="5 4" strokeWidth={2} dot={false} type="stepAfter" isAnimationActive={false} />
-                                <Line dataKey="atendendo" name="Profissionais atendendo" stroke={COR.atendendo} strokeWidth={2} dot={{ r: 2 }} isAnimationActive={false} />
-                            </ComposedChart>
-                        </ResponsiveContainer>
+                        <>
+                            <div>
+                                <p className="mb-1 text-[11px] font-black uppercase text-gray-500">Demanda por hora (média por dia)</p>
+                                <div className="h-52">
+                                    <ResponsiveContainer>
+                                        <BarChart data={grafico} barGap={2} margin={{ top: 4, right: 8, bottom: 0, left: -12 }}>
+                                            <CartesianGrid strokeDasharray="3 3" vertical={false} strokeOpacity={0.3} />
+                                            <XAxis dataKey="faixa" fontSize={11} tickLine={false} />
+                                            <YAxis fontSize={11} allowDecimals={false} tickLine={false} axisLine={false} />
+                                            <Tooltip cursor={{ fillOpacity: 0.08 }} />
+                                            <Legend wrapperStyle={{ fontSize: 11 }} />
+                                            <Bar dataKey="agendados" name="Agendados" fill={COR.agendados} radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                                            <Bar dataKey="chegadas" name="Chegadas" fill={COR.chegadas} radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                                        </BarChart>
+                                    </ResponsiveContainer>
+                                </div>
+                            </div>
+                            <div>
+                                <p className="mb-1 text-[11px] font-black uppercase text-gray-500">
+                                    Agendados por profissional <span className="font-normal normal-case">(quanto mais alta e escura, mais carregada a faixa)</span>
+                                </p>
+                                <div className="h-36">
+                                    <ResponsiveContainer>
+                                        <BarChart data={grafico} margin={{ top: 14, right: 8, bottom: 0, left: -12 }}>
+                                            <CartesianGrid strokeDasharray="3 3" vertical={false} strokeOpacity={0.3} />
+                                            <XAxis dataKey="faixa" fontSize={11} tickLine={false} />
+                                            <YAxis fontSize={11} allowDecimals={false} tickLine={false} axisLine={false} />
+                                            <Tooltip cursor={{ fillOpacity: 0.08 }} content={<DicaCarga />} />
+                                            <Bar dataKey="carga" name="Agendados por profissional" radius={[4, 4, 0, 0]} isAnimationActive={false}>
+                                                {grafico.map((f) => (
+                                                    <Cell key={f.faixa} fill={`rgba(59, 130, 246, ${0.3 + (maxCarga && f.carga ? f.carga / maxCarga : 0) * 0.7})`} />
+                                                ))}
+                                                <LabelList dataKey="alerta" content={RotuloSemProfissional} />
+                                            </Bar>
+                                        </BarChart>
+                                    </ResponsiveContainer>
+                                </div>
+                            </div>
+                        </>
                     )}
                 </div>
                 <div className="overflow-x-auto rounded-lg border border-gray-100 xl:col-span-2 dark:border-gray-800">
@@ -261,24 +293,21 @@ function CorpoMedico({ faixas }: { faixas: LinhaFaixa[] }) {
                                 <th className="p-2 text-left">Faixa</th>
                                 <th className="p-2 text-right">Agend.</th>
                                 <th className="p-2 text-right">Cheg.</th>
-                                <th className="p-2 text-right">Escala</th>
                                 <th className="p-2 text-right">Atend.</th>
                                 <th className="p-2 text-right">Agend./prof.</th>
                             </tr>
                         </thead>
                         <tbody>
                             {visiveis.map((f) => {
-                                const semProfissional = f.agendados > 0 && f.agendadosPorProfissional === null
                                 const intensidade = maxCarga && f.agendadosPorProfissional ? f.agendadosPorProfissional / maxCarga : 0
                                 return (
                                     <tr key={f.faixa} className="border-t tabular-nums dark:border-gray-800">
                                         <td className="p-2 font-black">{f.faixa}</td>
                                         <td className="p-2 text-right">{f.agendados.toLocaleString("pt-BR")}</td>
                                         <td className="p-2 text-right">{f.chegadas.toLocaleString("pt-BR")}</td>
-                                        <td className="p-2 text-right text-slate-500">{f.escala}</td>
                                         <td className="p-2 text-right font-bold">{f.atendendo.toLocaleString("pt-BR")}</td>
                                         <td className="p-1.5 text-right">
-                                            {semProfissional ? (
+                                            {f.semProfissional ? (
                                                 <span className="rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-black uppercase text-red-700 dark:bg-red-500/20 dark:text-red-300">sem prof.</span>
                                             ) : f.agendadosPorProfissional === null ? (
                                                 <span className="text-slate-400">—</span>
@@ -299,6 +328,37 @@ function CorpoMedico({ faixas }: { faixas: LinhaFaixa[] }) {
                 </div>
             </CardContent>
         </Card>
+    )
+}
+
+/** Dica do gráfico de carga: agendados, profissionais e a divisão. */
+function DicaCarga({ active, payload }: { active?: boolean; payload?: { payload: LinhaFaixa }[] }) {
+    const f = payload?.[0]?.payload
+    if (!active || !f) return null
+    return (
+        <div className="rounded-lg border bg-white p-2 text-xs shadow-md dark:border-gray-700 dark:bg-gray-900">
+            <p className="mb-1 font-black">{f.faixa}</p>
+            <p>Agendados: <b>{f.agendados.toLocaleString("pt-BR")}</b></p>
+            <p>Profissionais atendendo: <b>{f.atendendo.toLocaleString("pt-BR")}</b></p>
+            <p className="mt-1 font-bold">
+                {f.semProfissional
+                    ? "Agendados chegaram e ninguém atendeu"
+                    : f.agendadosPorProfissional === null
+                      ? f.agendados > 0 ? "Ninguém atendeu nesta faixa" : "Sem agendados"
+                      : `${f.agendadosPorProfissional.toLocaleString("pt-BR")} agendados por profissional`}
+            </p>
+        </div>
+    )
+}
+
+/** Marca "sem prof." na faixa em que agendados chegaram e ninguém atendeu. */
+function RotuloSemProfissional(props: { x?: number | string; y?: number | string; width?: number | string; value?: unknown }) {
+    if (!props.value) return null
+    const x = Number(props.x) + Number(props.width) / 2
+    return (
+        <text x={x} y={Number(props.y) - 4} textAnchor="middle" fontSize={10} fontWeight={800} fill="#dc2626">
+            sem prof.
+        </text>
     )
 }
 
