@@ -1,4 +1,3 @@
-import { CheckCheck } from "lucide-react"
 import { useEffect, useRef } from "react"
 
 interface Mensagem {

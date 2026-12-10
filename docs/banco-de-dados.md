@@ -6,7 +6,7 @@ PostgreSQL do Supabase, hospedado na VPS. As tabelas da aplicação ficam no sch
 
 | Domínio | Tabela | Responsabilidade |
 |---|---|---|
-| Unidade e usuários | `unidades` | dados cadastrais, URLs dos logotipos meta da recepção na Gestão de Produtividade (`tempo_meta_recepcao_minutos`, `tolerancia_meta_recepcao_percentual`) alertas de tempo (`alertas_tempo_ativos` como chave geral, um liga/desliga por tipo em `alerta_paciente_parado_ativo`, `alerta_atendimento_prolongado_ativo` e `alerta_recepcao_prolongada_ativo`, `tempo_alerta_espera_minutos`, `tempo_alerta_atendimento_minutos`) e contador de finalização do encaixe na recepção (`tempo_finalizacao_encaixe_minutos`, padrão 30) |
+| Unidade e usuários | `unidades` | dados cadastrais, URLs dos logotipos meta da recepção na Gestão de Produtividade (`tempo_meta_recepcao_minutos`, `tolerancia_meta_recepcao_percentual`) alertas de tempo (`alertas_tempo_ativos` como chave geral, um liga/desliga por tipo em `alerta_paciente_parado_ativo`, `alerta_atendimento_prolongado_ativo` e `alerta_recepcao_prolongada_ativo`, `tempo_alerta_espera_minutos`, `tempo_alerta_atendimento_minutos`) e prioridade nas filas (`prioridade_fila`: `chegada` ou `agendamento`) e contador de finalização do encaixe na recepção (`tempo_finalizacao_encaixe_minutos`, padrão 30) |
 | Notificações | `notificacoes`, `notificacoes_lidas` | avisos por unidade do sino do cabeçalho (hoje, alertas de tempo), um por situação (`unidade_id`, `referencia`), e leitura por usuário (`notificacoes_lidas.oculta` = o usuário limpou a notificação do sino, só para ele); leitura sob RLS da própria unidade, gravação só pela função `gerar_alertas_tempo` |
 | | `profiles` | perfil do usuário: `role`, `ativo`, `unidade_id`, `especialidade_id` |
 | | `painel_config` | voz do painel: `fala_andar`, `fala_terreo` (uma por unidade) |
@@ -18,6 +18,9 @@ PostgreSQL do Supabase, hospedado na VPS. As tabelas da aplicação ficam no sch
 | | `profissionais`, `profissional_especialidades` | profissionais, jornada e especialidades |
 | Grupos | `grupos_especialidades`, `grupo_especialidade_itens` | grupos de filtro e papel de cada item (obrigatória, opcional, excludente); o grupo guarda também `exibir_fila`, `exibir_dashboard` e `especialidade_fila_id` (ver [filas.md](filas.md#grupos-de-especialidades)) |
 | Atendimento | `pacientes` | cadastro importado da ficha do SOC |
+| Integrações | `integracao_soc`, `integracao_soc_exporta_dados` | configuração do web service do SOC (`empresa_principal`, `codigo_responsavel`, `codigo_usuario`, `ws_username`, `ws_url`, `ws_urls` (WSDL dos demais web services), `ws_senha`, `ws_security` (padrão ligado, fora da tela), `codigo_usuario_agenda`) e código/chave de cada Exporta Dados por unidade; sem acesso direto para usuários (tela usa `get_integracao_soc`/`salvar_integracao_soc`, que não devolvem segredos); o n8n lê com service_role |
+| | `agendamentos_sincronizacoes` | log das execuções da sincronização de agendamentos; o insert do n8n dispara a gravação (trigger); leitura do admin da unidade; guarda 90 dias |
+| | `agendamentos` | agendados do SOC por dia (horário, empresa, funcionário, CPF, tipo, sequencial da ficha), gravados pelo n8n com `sincronizar_agendamentos`; `atendimento_id` liga ao atendimento; leitura da própria unidade. Ver [agendamentos.md](agendamentos.md) |
 | | `atendimentos` | senha e ciclo do paciente na unidade; `finaliza_recepcao_em` guarda o fim do contador de finalização da recepção |
 | | `atendimento_exames` | andamento de cada etapa nas especialidades |
 | | `chamadas_bloqueio` | trava de chamada: uma sala/profissional por etapa |

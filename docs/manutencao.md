@@ -6,7 +6,7 @@
 |---|---|
 | menu e papéis | `src/layout/AppSidebar.tsx`, `src/lib/proxy-supabase.ts` |
 | sessão em APIs | `src/lib/api-auth.ts`, `src/lib/server-supabase.ts` |
-| recepção/emissão | `sistema-filas/senhas-recepcao/page.tsx` |
+| recepção/emissão | `sistema-filas/senhas-recepcao/page.tsx`; agendados do dia e busca de agendado em `components/recepcao/AgendadosDoDia.tsx`, `components/recepcao/BuscaAgendado.tsx`, `lib/agendamentos.ts` |
 | lista de filas | `sistema-filas/filas/page.tsx`, `docs/filas.md` |
 | atendimento | `sistema-filas/filas/[id]/page.tsx`, `docs/filas.md` |
 | sessão de sala/profissional | `src/lib/fila-session.ts` |
@@ -18,10 +18,14 @@
 | Fluxo de salas e profissionais | `components/configuracoes/FluxoSalasProfissionais.tsx`, `configuracoes/salas-profissionais/page.tsx` |
 | Kanban e Fluxo de especialidades | `components/kanban/KanbanExames.tsx`, `components/kanban/FluxoEspecialidades.tsx` (pacote `@xyflow/react`), `components/kanban/DialogRecepcaoFluxo.tsx`; importação de exames por planilha em `components/kanban/ImportarExames.tsx` (`xlsx-js-style`) |
 | gestão de produtividade (antiga gestão de tempo) | `dashboards/atendimento/components/GestaoTempoDashboard.tsx`, `lib/gestao-tempo.ts`, `lib/exportar-gestao-tempo.ts`; meta no `components/kanban/KanbanExames.tsx` |
+| turno do dashboard (Dia todo, Manhã, Tarde) | `lib/turno.ts`; `dashboards/atendimento/page.tsx` (escolhe `get_dashboard_completo` ou `get_dashboard_completo_turno`) e filtros nas abas |
+| indicadores de agendamento | `dashboards/atendimento/components/AgendamentosDashboard.tsx`, `lib/indicadores-agendamento.ts` (ver [agendamentos.md](agendamentos.md)) |
+| integrações (SOC) | `configuracoes/integracoes/page.tsx`, funções `get_integracao_soc` e `salvar_integracao_soc` |
+| prioridade dos agendados nas filas | `hooks/useAgendamentosFila.ts`, `components/recepcao/HorarioAgendado.tsx`, `compararPrioridadeAgendamento` e `idsComPrioridade` em `lib/agendamentos.ts`; ordenação em `senhas-recepcao/page.tsx` e `filas/[id]/page.tsx`; opção em `configuracoes/unidade` |
+| agendamentos do SOC | fluxo n8n `docs/n8n/sincronizar_agendamentos_soc.json`, tabelas `agendamentos` e `agendamentos_sincronizacoes`, função `sincronizar_agendamentos`, `docs/agendamentos.md` |
 | relatórios | `sistema-filas/relatorios/*`, `src/app/api/relatorio*` |
 | indicadores | `analise-dados/*`, `api/indicadores*` |
 | ASO | `aso/*`, `lib/aso-assinatura.ts`, `api/enviar-asos-concluidos` |
-| status do atendimento no ASO | `aso/aso-pendente/hooks/useStatusAtendimentos.ts` |
 | GED | `FuncionarioModal.tsx`, `api/download-documento-ged` |
 | chat | `src/components/chat/*` |
 
@@ -78,7 +82,7 @@ Evite enviar listas grandes diretamente para `.in(...)`: o PostgREST codifica os
 Pendências de segurança levantadas em outubro de 2026 (detalhes na seção 9 do documento técnico):
 
 - **políticas RLS abertas:** sem login é possível ler todos os pacientes (nome, CPF, nascimento) e alterar ou excluir exames; usuários logados alteram pacientes e unidades de qualquer unidade e podem mudar o próprio papel; RLS desativado em `chamadas_bloqueio` e `debug_reabertura_exames` (ver [banco-de-dados.md](banco-de-dados.md#rls));
-- funções `SECURITY DEFINER` sem conferência de unidade (`get_dashboard_completo`, `gerar_senha_java`) e `handle_new_user` aceitando o papel enviado no cadastro (ver [funcoes-banco.md](funcoes-banco.md#pontos-de-atenção));
+- funções `SECURITY DEFINER` sem conferência de unidade (`get_dashboard_completo`, `get_dashboard_completo_turno`, `gerar_senha_java`) e `handle_new_user` aceitando o papel enviado no cadastro (ver [funcoes-banco.md](funcoes-banco.md#pontos-de-atenção));
 - `gerar_senha_novo` sem trava e com data do servidor, podendo repetir senha com o aplicativo Java;
 - `POST /api/gerar-declaracao` não valida sessão;
 - distribuidor SSE sem autenticação e com CORS aberto: quem souber o `unidadeId` recebe filas, nomes de pacientes e chat; porta 8765 também exposta direto na VPS; sem reconexão automática ao banco (ver [distribuidor-sse.md](distribuidor-sse.md#pontos-de-atenção));
@@ -118,8 +122,21 @@ Todas as rotas restantes de `(others-pages)` foram auditadas por referências e 
 
 A limpeza removeu imports, variáveis e componentes locais comprovadamente sem uso nas configurações, assinatura de ASO e dashboard de atendimento. Os cabeçalhos ordenáveis que eram recriados durante a renderização passaram a ser funções de renderização, sem alterar filtros, ordenação ou a interface. Nenhum arquivo funcional foi excluído porque não foram encontrados arquivos-fonte órfãos com remoção segura.
 
+## Revisão geral em dezembro de 2026
+
+Revisão sem mudança de comportamento, telas ou regras. Banco, n8n e os débitos técnicos conhecidos ficaram fora.
+
+- **Arquivos órfãos removidos** (nenhum import os alcançava): gráficos antigos de `components/atendimento/dashboards/` (`Grafico*.tsx` e `chartConfig.ts`), `DeclaracaoPresenca.tsx`, `StatusAtendimentoBadge.tsx` e `useStatusAtendimentos.ts` do ASO (desligados desde a otimização das views), componentes do template (`ChartTab`, `form/Label`, `NotificationDropdown`, `tables/Pagination`, `ui/chart`, `ui/dropdown/DropdownItem`, `ui/modal/index`, `ui/sonner`, `ui/table/index`, `UserProfilePage`, `SidebarWidget`), hooks `useGoBack` e `useModal`, `lib/user.ts` e a declaração `jsvectormap.d.ts`.
+- **Dependências removidas** do `package.json`: `autoprefixer`, `canvas`, `dom-to-image-more`, `escpos`, `escpos-network`, `file-saver`, `html2canvas`, `html2pdf.js`, `iconv-lite`, `jspdf`, `jspdf-autotable`, `node-thermal-printer`, `puppeteer` (a declaração usa `puppeteer-core` com `@sparticuz/chromium`), `xlsx` (as planilhas usam `xlsx-js-style`), `@tailwindcss/forms`, `@types/date-fns` e `@types/react-transition-group`. Rode `npm install` (ou `npm ci`) para alinhar o `node_modules` local. O SVGR (`@svgr/webpack`, regras em `next.config.ts` e `src/svg.d.ts`) **deve ficar**: `src/icons/index.tsx` importa os `.svg` como componentes React (ícones da sidebar e de outras telas), e sem ele a interface quebra só em execução, não no build.
+- **Código morto**: imports, variáveis, estados e exports sem uso; blocos de código e JSX comentados.
+- **Segurança das dependências**: `next` e `eslint-config-next` atualizados de 16.2/16.0 para 16.5.0, corrigindo alertas do Next.js (desvio do Proxy no App Router com Turbopack, negação de serviço e SSRF em Server Actions), e `npm audit fix` sem `--force`. Restam alertas altos só na cadeia do `puppeteer-core` (`extract-zip`, `basic-ftp`, `zod` do `chromium-bidi`), usado apenas por `/api/gerar-declaracao`; a correção sugerida rebaixaria o pacote e não foi aplicada.
+- **Node local**: algumas ferramentas de desenvolvimento pedem Node 22.13 ou superior (avisos `EBADENGINE` no `npm ci`); não afeta o build.
+- **Correção**: o cadastro de usuário (`UserFormDialog`) passou a tratar o erro do `supabase.auth.signUp`, que antes exibia sucesso mesmo quando o cadastro falhava.
+
 ## Responsividade mínima
 
 As páginas de `(full-width-pages)` e `(others-pages)` devem funcionar sem rolagem horizontal global em telas estreitas. O padrão adotado é: `min-h-dvh` para telas completas, controles empilhados no mobile, grids iniciando em uma coluna, botões com quebra de linha, diálogos limitados à largura da viewport e tabelas extensas dentro de contêineres com `overflow-x-auto`.
+
+Em dezembro de 2026 todas as telas logadas foram conferidas em 375px (largura de celular), sem rolagem horizontal da página. Ajustes feitos: cabeçalhos do Dashboard, dos relatórios (Geral e Pendências de Exames) e da Gestão de ASO empilham título e controles abaixo de `md`/`lg` e os botões quebram linha; listas de abas (`TabsList`) com três ou mais abas usam `group-data-horizontal/tabs:h-auto max-w-full flex-wrap`, porque o componente fixa a altura em `h-8` e um simples `h-auto` não sobrescreve. Tabelas largas (por empresa, por tipo, produtividade) e o Kanban rolam de lado dentro do próprio card, o que é esperado. Para conferir uma tela nova: no navegador, emular 375×812 e verificar que `document.documentElement.scrollWidth` é igual à largura da janela.
 
 O painel de senhas preserva o layout horizontal em telas grandes e muda para destaque + histórico empilhados abaixo de `lg`. Tipografia crítica usa `clamp()` para continuar legível sem extrapolar a viewport. Essas adaptações são exclusivamente visuais: regras de fila, áudio, permissões, consultas, transições de estado e payloads não devem variar por breakpoint.

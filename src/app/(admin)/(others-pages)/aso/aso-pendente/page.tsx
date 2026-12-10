@@ -1,6 +1,6 @@
 "use client"
 
-import React, { useEffect, useState, useMemo, useCallback } from "react";
+import { useEffect, useState, useMemo, useCallback } from "react";
 import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
 
@@ -318,9 +318,9 @@ export default function IndicadoresSocged() {
                     <Tabs
                         value={view}
                         onValueChange={(v) => setView(v as ViewType)}
-                        className="bg-slate-800 p-1 rounded-lg border border-slate-700"
+                        className="max-w-full bg-slate-800 p-1 rounded-lg border border-slate-700"
                     >
-                        <TabsList className="bg-transparent h-8 gap-1">
+                        <TabsList className="bg-transparent group-data-horizontal/tabs:h-auto min-h-8 max-w-full flex-wrap justify-start gap-1">
                             <TabsTrigger
                                 value="geral"
                                 className="data-[state=active]:bg-blue-600 text-[10px] uppercase text-white font-bold transition-all"

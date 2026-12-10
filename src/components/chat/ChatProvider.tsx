@@ -23,8 +23,6 @@ export default function ChatProvider() {
     const [usuarioId, setUsuarioId] = useState("")
     const [usuarioNome, setUsuarioNome] = useState("")
     const [unidadeId, setUnidadeId] = useState("")
-    const [ultimaLeitura, setUltimaLeitura] =
-        useState<string | null>(null)
     const [salas, setSalas] = useState<{ id: string; nome: string }[]>([])
     const [salaSelecionada, setSalaSelecionada] = useState("")
 
@@ -33,9 +31,6 @@ export default function ChatProvider() {
 
     const [unread, setUnread] = useState(0)
 
-
-    const ultimaMensagem =
-        mensagens[mensagens.length - 1]
 
 
     async function carregarNotificacoes() {
@@ -160,42 +155,6 @@ export default function ChatProvider() {
         const { data } = await query
 
         setMensagens(data || [])
-
-        let leituraQuery =
-            supabase
-                .from("chat_ultima_leitura")
-                .select("ultima_mensagem_lida")
-                .eq("usuario_id", usuarioId)
-
-        const salaId =
-            salaSelecionada === "geral"
-                ? null
-                : salaSelecionada
-
-        if (salaId) {
-
-            leituraQuery =
-                leituraQuery.eq(
-                    "sala_id",
-                    salaId
-                )
-
-        } else {
-
-            leituraQuery =
-                leituraQuery.is(
-                    "sala_id",
-                    null
-                )
-
-        }
-
-        const { data: leituraData } =
-            await leituraQuery.maybeSingle()
-
-        setUltimaLeitura(
-            leituraData?.ultima_mensagem_lida ?? null
-        )
 
     }
 

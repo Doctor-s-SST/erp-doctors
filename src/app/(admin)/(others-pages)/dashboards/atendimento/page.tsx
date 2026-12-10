@@ -17,7 +17,6 @@ import {
     RefreshCcw,
 } from "lucide-react"
 
-// Importe seus gráficos aqui (assumindo que foram criados anteriormente)
 import { GraficoPizza } from "@/components/atendimento/dashboards/diario/GraficoPizza"
 import { resolveDashboardAnalytics } from "@/lib/dashboard-analytics"
 import { FiltroPeriodoDashboard } from "./components/FiltroPeriodoDashboard"
@@ -25,11 +24,13 @@ import { CardIndicadorDashboard } from "./components/CardIndicadorDashboard"
 import { PainelGruposEspecialidade } from "./components/PainelGruposEspecialidade"
 import type { DashboardView } from "./types"
 import { GestaoTempoDashboard } from "./components/GestaoTempoDashboard"
+import { AgendamentosDashboard } from "./components/AgendamentosDashboard"
 
-type SecaoDashboard = "atendimento" | "gestao-tempo"
+type SecaoDashboard = "atendimento" | "gestao-tempo" | "agendamentos"
 import type { DashboardPayload, RecepcaoItem, SalaEspecialidadeItem } from "@/lib/dashboard-analytics"
 import { montarCardsPorGrupo, type CardGrupoDashboard, type DependenciaEspecialidade, type EspecialidadeDashboard, type LinhaExameDashboard } from "@/lib/dashboard-grupos"
 import { normalizarEspecialidade, type GrupoRegra } from "@/lib/grupos-especialidades"
+import { instanteNoTurno, periodoComTurno, ROTULO_TURNO, type Turno } from "@/lib/turno"
 
 const TAMANHO_PAGINA = 1000
 
@@ -92,7 +93,7 @@ async function carregarConfigGrupos(unidadeId: string): Promise<ConfigGruposDash
     }
 }
 
-async function carregarLinhasExames(unidadeId: string, dataInicio: Date, dataFim: Date): Promise<LinhaExameDashboard[]> {
+async function carregarLinhasExames(unidadeId: string, dataInicio: Date, dataFim: Date, turno: Turno): Promise<LinhaExameDashboard[]> {
     const inicio = format(dataInicio, "yyyy-MM-dd")
     const fimExclusivo = format(addDays(dataFim, 1), "yyyy-MM-dd")
     const linhas: LinhaExameDashboard[] = []
@@ -111,8 +112,11 @@ async function carregarLinhasExames(unidadeId: string, dataInicio: Date, dataFim
 
         for (const item of data || []) {
             const atendimento = (Array.isArray(item.atendimentos) ? item.atendimentos[0] : item.atendimentos) as
-                | { status?: string | null }
+                | { status?: string | null; created_at?: string | null }
                 | null
+
+            // Turno pela emissão da senha, como na get_dashboard_completo_turno.
+            if (!instanteNoTurno(atendimento?.created_at, turno)) continue
 
             linhas.push({
                 atendimento_id: item.atendimento_id,
@@ -135,6 +139,7 @@ async function carregarLinhasExames(unidadeId: string, dataInicio: Date, dataFim
 export default function DashboardPage() {
     const [view, setView] = useState<DashboardView>("diario")
     const [secao, setSecao] = useState<SecaoDashboard>("atendimento")
+    const [turno, setTurno] = useState<Turno>("dia")
     const [unidadeId, setUnidadeId] = useState("")
     const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -168,23 +173,33 @@ export default function DashboardPage() {
     const isHoje = format(dataInicio, 'yyyy-MM-dd') === format(new Date(), 'yyyy-MM-dd')
     const pollingActive = isHoje && view !== "mensal"
 
-    const { data, isFetching } = useQuery({
+    const { data, isFetching, error: erroDashboard } = useQuery({
         queryKey: [
             'dashboard',
             view,
             format(dataInicio, 'yyyy-MM-dd'),
             format(dataFim, 'yyyy-MM-dd'),
-            unidadeId
+            unidadeId,
+            turno
         ],
 
         queryFn: async () => {
             if (!unidadeId) return null;
 
-            const { data, error } = await supabase.rpc('get_dashboard_completo', {
-                p_unidade_id: unidadeId,
-                p_data_inicio: format(dataInicio, 'yyyy-MM-dd'),
-                p_data_fim: format(dataFim, 'yyyy-MM-dd')
-            })
+            // Dia todo: função original; manhã/tarde: cópia com filtro de turno
+            // (migração 2026-12-04_dashboard_turno.sql).
+            const { data, error } = turno === "dia"
+                ? await supabase.rpc('get_dashboard_completo', {
+                    p_unidade_id: unidadeId,
+                    p_data_inicio: format(dataInicio, 'yyyy-MM-dd'),
+                    p_data_fim: format(dataFim, 'yyyy-MM-dd')
+                })
+                : await supabase.rpc('get_dashboard_completo_turno', {
+                    p_unidade_id: unidadeId,
+                    p_data_inicio: format(dataInicio, 'yyyy-MM-dd'),
+                    p_data_fim: format(dataFim, 'yyyy-MM-dd'),
+                    p_turno: turno
+                })
 
             if (error) throw error
             return data
@@ -219,9 +234,10 @@ export default function DashboardPage() {
             'grupos-linhas',
             format(dataInicio, 'yyyy-MM-dd'),
             format(dataFim, 'yyyy-MM-dd'),
-            unidadeId
+            unidadeId,
+            turno
         ],
-        queryFn: () => carregarLinhasExames(unidadeId, dataInicio, dataFim),
+        queryFn: () => carregarLinhasExames(unidadeId, dataInicio, dataFim, turno),
         enabled: !!unidadeId && !!especialidadeAberta && !!configGrupos?.grupos.length,
         placeholderData: (previousData) => previousData,
         staleTime: 2000,
@@ -250,6 +266,10 @@ export default function DashboardPage() {
     }
 
     const queryClient = useQueryClient();
+
+    const periodoTexto = format(dataInicio, 'dd/MM/yyyy') === format(dataFim, 'dd/MM/yyyy')
+        ? format(dataInicio, 'dd/MM/yyyy')
+        : `${format(dataInicio, 'dd/MM/yyyy')} a ${format(dataFim, 'dd/MM/yyyy')}`
 
     useEffect(() => {
 
@@ -295,8 +315,6 @@ export default function DashboardPage() {
 
     }, [unidadeId, pollingActive, queryClient]);
 
-    // if (isLoading) return <LoadingScreen />
-
     return (
         <div className="min-h-screen p-4 md:p-6 space-y-6 bg-slate-50 dark:bg-[#020617]">
 
@@ -308,7 +326,7 @@ export default function DashboardPage() {
                     </div>
                     <div>
                         <h1 className="text-lg font-black text-white uppercase tracking-tight">
-                            Dashboard {view === "diario" ? "diário" : view === "mensal" ? "mensal" : "por período"}
+                            Dashboard{turno !== "dia" && ` · ${ROTULO_TURNO[turno]}`}
                         </h1>
                         <div className="flex items-center gap-2">
                             <span className={cn("h-1.5 w-1.5 rounded-full", pollingActive ? "animate-pulse bg-emerald-500" : "bg-gray-500")} />
@@ -319,18 +337,35 @@ export default function DashboardPage() {
                     </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-3">
-                    {/* SEÇÃO: ATENDIMENTO OU GESTÃO DE PRODUTIVIDADE */}
-                    <Tabs value={secao} onValueChange={(v) => setSecao(v as SecaoDashboard)} className="bg-gray-800 p-1 rounded-lg border border-gray-700">
-                        <TabsList className="bg-transparent h-8 gap-1">
+                <div className="flex w-full min-w-0 flex-wrap items-center gap-3 lg:w-auto">
+                    {/* SEÇÃO: ATENDIMENTO, GESTÃO DE PRODUTIVIDADE OU AGENDAMENTOS */}
+                    <Tabs value={secao} onValueChange={(v) => setSecao(v as SecaoDashboard)} className="max-w-full overflow-x-auto bg-gray-800 p-1 rounded-lg border border-gray-700">
+                        <TabsList className="bg-transparent group-data-horizontal/tabs:h-auto min-h-8 max-w-full flex-wrap justify-start gap-1">
                             <TabsTrigger value="atendimento" className="data-[state=active]:bg-gray-600 text-[10px] uppercase text-white font-bold">Atendimento</TabsTrigger>
                             <TabsTrigger value="gestao-tempo" className="data-[state=active]:bg-amber-600 text-[10px] uppercase text-white font-bold">Gestão de Produtividade</TabsTrigger>
+                            <TabsTrigger value="agendamentos" className="data-[state=active]:bg-sky-600 text-[10px] uppercase text-white font-bold">Agendamentos</TabsTrigger>
+                        </TabsList>
+                    </Tabs>
+
+                    {/* TURNO: VALE PARA TODAS AS ABAS */}
+                    <Tabs value={turno} onValueChange={(v) => setTurno(v as Turno)} className="max-w-full overflow-x-auto bg-gray-800 p-1 rounded-lg border border-gray-700">
+                        <TabsList className="bg-transparent group-data-horizontal/tabs:h-auto min-h-8 max-w-full flex-wrap justify-start gap-1">
+                            {(["dia", "manha", "tarde"] as const).map((t) => (
+                                <TabsTrigger
+                                    key={t}
+                                    value={t}
+                                    title={t === "manha" ? "Antes das 12:00" : t === "tarde" ? "A partir das 12:00" : "Sem filtro de horário"}
+                                    className="data-[state=active]:bg-teal-600 text-[10px] uppercase text-white font-bold"
+                                >
+                                    {ROTULO_TURNO[t]}
+                                </TabsTrigger>
+                            ))}
                         </TabsList>
                     </Tabs>
 
                     {/* TABS DE VISUALIZAÇÃO */}
-                    <Tabs value={view} onValueChange={(v) => handleViewChange(v as DashboardView)} className="bg-gray-800 p-1 rounded-lg border border-gray-700">
-                        <TabsList className="bg-transparent h-8 gap-1">
+                    <Tabs value={view} onValueChange={(v) => handleViewChange(v as DashboardView)} className="max-w-full overflow-x-auto bg-gray-800 p-1 rounded-lg border border-gray-700">
+                        <TabsList className="bg-transparent group-data-horizontal/tabs:h-auto min-h-8 max-w-full flex-wrap justify-start gap-1">
                             <TabsTrigger value="geral" className="data-[state=active]:bg-emerald-600 text-[10px] uppercase text-white font-bold">Período</TabsTrigger>
                             <TabsTrigger value="diario" className="data-[state=active]:bg-blue-600 text-[10px] uppercase text-white font-bold">Diário</TabsTrigger>
                             <TabsTrigger value="mensal" className="data-[state=active]:bg-purple-600 text-[10px] uppercase text-white font-bold">Mensal</TabsTrigger>
@@ -338,7 +373,7 @@ export default function DashboardPage() {
                     </Tabs>
 
                     {/* SELETOR DE DATA ADAPTATIVO */}
-                    <div className="flex items-center gap-2 bg-black/40 p-1.5 rounded-lg border border-gray-700">
+                    <div className="flex max-w-full items-center gap-2 bg-black/40 p-1.5 rounded-lg border border-gray-700">
                         <FiltroPeriodoDashboard
                             view={view}
                             dataInicio={dataInicio}
@@ -353,17 +388,31 @@ export default function DashboardPage() {
                 </div>
             </header>
 
+            {/* Sem a função do turno no banco, a consulta falha e a tela ficaria com os dados do dia todo. */}
+            {secao === "atendimento" && erroDashboard && (
+                <div className="rounded-xl border border-red-300 bg-red-50 p-3 text-sm font-bold text-red-700 dark:border-red-500/40 dark:bg-red-500/10 dark:text-red-300">
+                    {turno !== "dia"
+                        ? "Não foi possível filtrar por turno: a função get_dashboard_completo_turno não respondeu (rode a migração 2026-12-04_dashboard_turno.sql). Os números abaixo podem ser do dia todo."
+                        : "Não foi possível atualizar o dashboard. Os números abaixo podem estar desatualizados."}
+                </div>
+            )}
+
             {/* CONTEÚDO DINÂMICO BASEADO NA VIEW */}
-            {secao === "gestao-tempo" ? (
-                <GestaoTempoDashboard
+            {secao === "agendamentos" ? (
+                <AgendamentosDashboard
                     unidadeId={unidadeId}
+                    turno={turno}
                     dataInicio={dataInicio}
                     dataFim={dataFim}
-                    periodo={
-                        format(dataInicio, 'dd/MM/yyyy') === format(dataFim, 'dd/MM/yyyy')
-                            ? format(dataInicio, 'dd/MM/yyyy')
-                            : `${format(dataInicio, 'dd/MM/yyyy')} a ${format(dataFim, 'dd/MM/yyyy')}`
-                    }
+                    periodo={periodoComTurno(periodoTexto, turno)}
+                />
+            ) : secao === "gestao-tempo" ? (
+                <GestaoTempoDashboard
+                    unidadeId={unidadeId}
+                    turno={turno}
+                    dataInicio={dataInicio}
+                    dataFim={dataFim}
+                    periodo={periodoComTurno(periodoTexto, turno)}
                 />
             ) : (
                 <ViewDiaria
@@ -373,11 +422,7 @@ export default function DashboardPage() {
                     carregandoLinhas={carregandoLinhas}
                     especialidadeAberta={especialidadeAberta}
                     onAbrirGrupos={setEspecialidadeAberta}
-                    periodo={
-                        format(dataInicio, 'dd/MM/yyyy') === format(dataFim, 'dd/MM/yyyy')
-                            ? format(dataInicio, 'dd/MM/yyyy')
-                            : `${format(dataInicio, 'dd/MM/yyyy')} a ${format(dataFim, 'dd/MM/yyyy')}`
-                    }
+                    periodo={periodoComTurno(periodoTexto, turno)}
                 />
             )}
         </div>
@@ -544,11 +589,6 @@ function CardPizzaSmall({
                     />
                 </div>
 
-                {/* <div className="text-[12px] text-gray-500 text-center mt-2">
-                    {title != "Recepção"
-                        ? `${data.length} Salas`
-                        : `${data.length} Recepcionistas`}
-                </div> */}
             </CardContent>
         </Card>
     )

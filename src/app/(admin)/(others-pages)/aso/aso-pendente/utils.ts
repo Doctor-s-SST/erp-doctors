@@ -366,83 +366,6 @@ export function adicionarDiasUteis(
 }
 
 /**
- * Obtém a data de upload do GED relacionado
- * a determinado exame.
- *
- * Se o exame aparecer em mais de um arquivo,
- * considera o upload mais recente.
- */
-export function obterDataUploadExame(
-    funcionario: any,
-    descricaoExame: string
-): Date | null {
-    const nomeExame = normalizarNomeExame(descricaoExame);
-
-    if (nomeExame === "exame clinico") {
-        return null;
-    }
-
-    const documentosGed = Array.isArray(funcionario?.documentosGed)
-        ? funcionario.documentosGed
-        : [];
-
-    const datas: Date[] = [];
-
-    for (const ged of documentosGed) {
-        const relacoesGed = Array.isArray(ged?.exameRelacao)
-            ? ged.exameRelacao
-            : [];
-
-        const possuiExameNoGed = relacoesGed.some(
-            (relacao: string) =>
-                normalizarNomeExame(relacao) === nomeExame
-        );
-
-        if (!possuiExameNoGed) {
-            continue;
-        }
-
-        const arquivos = Array.isArray(ged?.arquivos)
-            ? ged.arquivos
-            : [];
-
-        for (const arquivo of arquivos) {
-            const nomeArquivo = String(
-                arquivo?.nomeArquivo || ""
-            ).toLowerCase();
-
-            // Não considerar documentos de encaminhamento
-            if (nomeArquivo.includes("encaminhamento")) {
-                continue;
-            }
-
-            // Não considerar arquivos já revisados
-            if (nomeArquivo.includes("rev_")) {
-                continue;
-            }
-
-            const dataUpload = parseDateBR(
-                String(arquivo?.dataUpload || "")
-            );
-
-            if (dataUpload) {
-                datas.push(dataUpload);
-            }
-        }
-    }
-
-    if (datas.length === 0) {
-        return null;
-    }
-
-    return new Date(
-        Math.max(
-            ...datas.map(data => data.getTime())
-        )
-    );
-}
-
-/**
  * Retorna o maior prazo configurado
  * entre os exames informados.
  */
@@ -684,48 +607,6 @@ export function calcularStatusVencimentoVisual(
     };
 }
 
-/**
- * Mantida para compatibilidade com outros pontos
- * do sistema que ainda possam utilizar a função antiga.
- *
- * ATENÇÃO: esta função utiliza dias corridos.
- * Na ViewExamesConcluidos, utilize
- * calcularStatusVencimentoVisual(dataLimite).
- */
-export function obterStatusVencimento(
-    dataFicha: string | null,
-    prazoDias: number | null
-): "vencido" | "no_prazo" | "sem_prazo" {
-
-    if (
-        !dataFicha ||
-        prazoDias === null
-    ) {
-        return "sem_prazo";
-    }
-
-    const dataBase =
-        parseDateBR(dataFicha);
-
-    if (!dataBase) {
-        return "sem_prazo";
-    }
-
-    const dataLimite =
-        adicionarDiasUteis(
-            dataBase,
-            prazoDias
-        );
-
-    const hoje = new Date();
-
-    hoje.setHours(0, 0, 0, 0);
-
-    return dataLimite < hoje
-        ? "vencido"
-        : "no_prazo";
-}
-
 export function formatPercent(
     valor: number,
     total: number
@@ -762,29 +643,3 @@ export function parseDateValue(dateStr?: string | null): Date | null {
     return Number.isNaN(data.getTime()) ? null : data;
 }
 
-export function getCorStatus(
-    nome: string
-): string {
-
-    const texto = nome
-        .toLowerCase()
-        .normalize("NFD")
-        .replace(/[\u0300-\u036f]/g, "");
-
-    if (
-        texto.includes("conclu") ||
-        texto.includes("pronto") ||
-        texto.includes("apto")
-    ) {
-        return THEME_COLORS.success;
-    }
-
-    if (
-        texto.includes("pend") ||
-        texto.includes("inapto")
-    ) {
-        return THEME_COLORS.danger;
-    }
-
-    return THEME_COLORS.warning;
-}

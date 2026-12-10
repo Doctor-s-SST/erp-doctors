@@ -58,7 +58,6 @@ const THEME_COLORS = {
 
 const CustomTooltipEspecialidades = ({ active, payload, label }: any) => {
     if (active && payload && payload.length) {
-        // const coresArray = Object.values(THEME_COLORS);
         const dadosEspecialidade = payload[0]?.payload || {};
 
         // Filtra as salas para listar no detalhamento
@@ -82,7 +81,6 @@ const CustomTooltipEspecialidades = ({ active, payload, label }: any) => {
                 <div className="flex flex-col gap-1.5">
                     {salasAtivas.map((salaKey) => {
                         const valorSala = dadosEspecialidade[salaKey];
-                        // const corItem = coresArray[idx % coresArray.length] || coresArray[0];
 
                         return (
                             <div key={salaKey} className="flex items-center justify-between gap-6 text-xs">
@@ -224,7 +222,6 @@ export default function IndicadoresMensais() {
                     <div>
                         <h1 className="text-lg font-black text-white uppercase tracking-tight">Indicadores Mensais</h1>
                         <div className="flex items-center gap-1">
-                            {/* <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest"> —</p> */}
                             <Badge className="text-[10px] text-white uppercase bg-blue-600 border border-blue-500/20 font-bold tracking-widest">
                                 {meses[buscaFiltros.mes]} de {buscaFiltros.ano}
                             </Badge>
@@ -343,7 +340,7 @@ export function ViewAtendimentos({ charts }: { charts: any }) {
                         <ResponsiveContainer width="100%" height="100%">
                             <PieChart>
                                 <Pie data={porPeriodoData} dataKey="total" nameKey="name" cx="50%" cy="50%" innerRadius={50} outerRadius={80} label>
-                                    {porPeriodoData.map((entry: any, index: number) => (
+                                    {porPeriodoData.map((_: unknown, index: number) => (
                                         <Cell key={`cell-${index}`} fill={index === 0 ? THEME_COLORS.primary : THEME_COLORS.secondary} />
                                     ))}
                                 </Pie>

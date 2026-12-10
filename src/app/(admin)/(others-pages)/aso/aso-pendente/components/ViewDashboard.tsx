@@ -1,6 +1,6 @@
 "use client"
 
-import React, { useMemo } from "react";
+import { useMemo } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
     AlertTriangle,
@@ -575,87 +575,6 @@ export function ViewDashboard({
                 TIPO ASO
             ===================================================== */}
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-                {/* <Card className="border-slate-200 bg-white shadow-sm dark:border-gray-700 dark:bg-gray-900">
-                    <CardHeader className="border-b border-slate-200 px-5 py-3 dark:border-gray-700">
-                        <CardTitle className="flex items-center gap-2 text-xs font-black uppercase text-slate-700 dark:text-slate-200">
-                            <Activity className="h-4 w-4 text-violet-500" />
-                            Distribuição por tipo de ASO
-                        </CardTitle>
-                    </CardHeader>
-                    <CardContent className="h-[390px] pt-4">
-                        {tipoAsoData.length === 0 ? (
-                            <div className="flex h-full items-center justify-center text-xs font-mono uppercase text-slate-400">
-                                Nenhum tipo de ASO encontrado.
-                            </div>
-                        ) : (
-                            <ResponsiveContainer width="100%" height="100%">
-                                <PieChart>
-                                    <Pie
-                                        data={tipoAsoData}
-                                        dataKey="total"
-                                        nameKey="name"
-                                        cx="50%"
-                                        cy="45%"
-                                        innerRadius={62}
-                                        outerRadius={100}
-                                        paddingAngle={3}
-                                        label={({ name, total: t, percent }: any) =>
-                                            `${name}: ${t} (${(percent * 100).toFixed(1)}%)`
-                                        }
-                                        labelLine
-                                    >
-                                        {tipoAsoData.map((entry, index) => (
-                                            <Cell
-                                                key={`${entry.name}-${index}`}
-                                                fill={
-                                                    CORES_TIPO_ASO[
-                                                    index % CORES_TIPO_ASO.length
-                                                    ]
-                                                }
-                                            />
-                                        ))}
-                                    </Pie>
-                                    <text
-                                        x="50%"
-                                        y="43%"
-                                        textAnchor="middle"
-                                        dominantBaseline="middle"
-                                        className="fill-slate-800 dark:fill-slate-100"
-                                    >
-                                        <tspan
-                                            x="50%"
-                                            dy="-2"
-                                            fontSize="24"
-                                            fontWeight="900"
-                                        >
-                                            {total}
-                                        </tspan>
-                                        <tspan
-                                            x="50%"
-                                            dy="20"
-                                            fontSize="9"
-                                            fontWeight="700"
-                                        >
-                                            ASO'S
-                                        </tspan>
-                                    </text>
-                                    <Tooltip
-                                        contentStyle={{
-                                            background: THEME_COLORS.legendBackground,
-                                            border: "none",
-                                            color: "#fff",
-                                            borderRadius: 8,
-                                        }}
-                                    />
-                                    <Legend
-                                        verticalAlign="bottom"
-                                        wrapperStyle={{ fontSize: "10px" }}
-                                    />
-                                </PieChart>
-                            </ResponsiveContainer>
-                        )}
-                    </CardContent>
-                </Card> */}
                 {/* VENCIMENTO */}
                 <Card className="border-slate-200 bg-white shadow-sm dark:border-gray-700 dark:bg-gray-900">
                     <CardHeader className="border-b border-slate-200 px-5 py-3 dark:border-gray-700">

@@ -353,7 +353,7 @@ export function ViewAtendimentos({ charts }: { charts: any }) {
                         <ResponsiveContainer width="100%" height="100%">
                             <PieChart>
                                 <Pie data={porPeriodoData} dataKey="total" nameKey="name" cx="50%" cy="50%" innerRadius={50} outerRadius={80} label>
-                                    {porPeriodoData.map((entry: any, index: number) => (
+                                    {porPeriodoData.map((_: unknown, index: number) => (
                                         <Cell key={`cell-${index}`} fill={index === 0 ? THEME_COLORS.primary : THEME_COLORS.secondary} />
                                     ))}
                                 </Pie>
