@@ -796,7 +796,7 @@ export default function UnidadeConfigPage() {
                                 <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:max-w-3xl">
                                     {([
                                         ["chegada", "Por tempo de espera", "Todos os pacientes seguem por tempo de espera (quem chegou primeiro é chamado primeiro), com ou sem agendamento no SOC."],
-                                        ["agendamento", "Agendados no SOC primeiro", "Entre os que aguardam, os agendados cujo horário já chegou são chamados primeiro, pelo horário agendado (quem chegou atrasado mantém a vez). Depois, os demais por tempo de espera: sem agendamento, chegados antes do horário e agendados sem horário."],
+                                        ["agendamento", "Agendados no SOC primeiro", "Entre os que aguardam, os agendados com horário são chamados primeiro, sempre pelo horário agendado (mesmo antes de dar a hora; quem chegou atrasado mantém a vez). Depois, os demais por tempo de espera: sem agendamento e agendados sem horário."],
                                     ] as const).map(([valor, titulo, descricao]) => (
                                         <label
                                             key={valor}

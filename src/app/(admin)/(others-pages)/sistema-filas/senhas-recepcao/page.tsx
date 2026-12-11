@@ -395,12 +395,11 @@ export default function RecepcaoPage() {
                 if (pA !== pB) return pA - pB;
 
                 // Unidade com "agendados primeiro": entre os que aguardam chamada, o agendado
-                // cujo horário já chegou vem antes, pelo horário; os demais, por tempo de espera.
+                // com horário vem antes, sempre pelo horário; os demais, por tempo de espera.
                 if (agendamentosFila.modo === "agendamento" && aguardandoChamadaRecepcao(a) && aguardandoChamadaRecepcao(b)) {
                     const pAg = compararPrioridadeAgendamento(
                         agendamentosFila.horarios[a.id],
-                        agendamentosFila.horarios[b.id],
-                        agendamentosFila.minutosAgora
+                        agendamentosFila.horarios[b.id]
                     );
                     if (pAg !== 0) return pAg;
                 }
@@ -449,7 +448,6 @@ export default function RecepcaoPage() {
             (item) => item.id,
             aguardandoChamadaRecepcao,
             agendamentosFila.horarios,
-            agendamentosFila.minutosAgora,
             agendamentosFila.modo === "agendamento" && ordenacao.coluna === "tempo_espera"
         ),
         [dadosProcessados, agendamentosFila, ordenacao.coluna]
@@ -1312,7 +1310,6 @@ export default function RecepcaoPage() {
                                                             <HorarioAgendado
                                                                 atendimentoId={item.id}
                                                                 horarios={agendamentosFila.horarios}
-                                                                minutosAgora={agendamentosFila.minutosAgora}
                                                                 prioridade={prioritarios.has(item.id)}
                                                             />
 
