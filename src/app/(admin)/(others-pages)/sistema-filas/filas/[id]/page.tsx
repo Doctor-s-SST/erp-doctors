@@ -804,12 +804,11 @@ export default function FilaPage() {
                 if (pA !== pB) return pA - pB;
 
                 // Unidade com "agendados primeiro": entre os que aguardam chamada, o agendado
-                // cujo horário já chegou vem antes, pelo horário; os demais, por tempo de espera.
+                // com horário vem antes, sempre pelo horário; os demais, por tempo de espera.
                 if (agendamentosFila.modo === "agendamento" && a.status === "AGUARDANDO" && b.status === "AGUARDANDO") {
                     const pAg = compararPrioridadeAgendamento(
                         agendamentosFila.horarios[a.atendimento_id],
-                        agendamentosFila.horarios[b.atendimento_id],
-                        agendamentosFila.minutosAgora
+                        agendamentosFila.horarios[b.atendimento_id]
                     );
                     if (pAg !== 0) return pAg;
                 }
@@ -854,7 +853,6 @@ export default function FilaPage() {
             (item) => item.atendimento_id,
             (item) => item.status === "AGUARDANDO",
             agendamentosFila.horarios,
-            agendamentosFila.minutosAgora,
             agendamentosFila.modo === "agendamento" && ordenacao.coluna === "tempo_espera"
         ),
         [dadosProcessados, agendamentosFila, ordenacao.coluna]
@@ -1225,7 +1223,6 @@ export default function FilaPage() {
                                                         <HorarioAgendado
                                                             atendimentoId={item.atendimento_id}
                                                             horarios={agendamentosFila.horarios}
-                                                            minutosAgora={agendamentosFila.minutosAgora}
                                                             prioridade={prioritarios.has(item.atendimento_id)}
                                                         />
 

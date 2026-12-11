@@ -3,9 +3,9 @@
 /**
  * Selo do horário agendado no SOC, ao lado do nome na fila.
  * - verde com seta: aguardando chamada e passando à frente (modo "agendados
- *   primeiro", horário já chegou);
- * - cinza: agendado com horário, sem prioridade agora (horário ainda não
- *   chegou, já foi chamado/atendido ou a unidade usa tempo de espera);
+ *   primeiro");
+ * - cinza: agendado com horário, sem prioridade agora (já foi chamado/atendido
+ *   ou a unidade usa tempo de espera);
  * - âmbar: agendado no próprio dia, sem horário.
  * Não aparece para quem não tem agendamento ligado.
  */
@@ -18,12 +18,10 @@ import { formatarHorario, minutosDoHorario, type PrioridadeFila } from "@/lib/ag
 export function HorarioAgendado({
     atendimentoId,
     horarios,
-    minutosAgora,
     prioridade = false,
 }: {
     atendimentoId: string
     horarios: Record<string, string | null>
-    minutosAgora: number
     /** Está aguardando e passando à frente pela prioridade de agendados. */
     prioridade?: boolean
 }) {
@@ -33,9 +31,7 @@ export function HorarioAgendado({
     const hora = formatarHorario(horario)
 
     let classe = "bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300"
-    let titulo = minutos !== null && minutos > minutosAgora
-        ? `Agendado às ${hora} · ainda não é o horário`
-        : `Agendado às ${hora}`
+    let titulo = `Agendado às ${hora}`
 
     if (prioridade) {
         classe = "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300"

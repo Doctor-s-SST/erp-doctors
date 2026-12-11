@@ -140,46 +140,38 @@ export async function listarHorariosAgendados(unidadeId: string): Promise<Record
     return Object.fromEntries((data || []).map((a) => [a.atendimento_id as string, (a.horario as string | null) ?? null]))
 }
 
-/** Minutos do horário agendado se ele já chegou (tem prioridade); senão null. */
-export function minutosPrioridade(horario: string | null | undefined, minutosAgora: number): number | null {
-    const m = minutosDoHorario(horario ?? null)
-    return m !== null && m <= minutosAgora ? m : null
-}
-
 /**
- * Atendimentos que estão passando à frente agora: aguardando chamada, com
- * agendamento cujo horário já chegou. Vazio fora do modo "agendamento".
+ * Atendimentos que estão passando à frente: aguardando chamada e agendados com
+ * horário. Vazio fora do modo "agendamento".
  */
 export function idsComPrioridade<T>(
     lista: T[],
     idDe: (item: T) => string,
     aguardando: (item: T) => boolean,
     horarios: Record<string, string | null>,
-    minutosAgora: number,
     ativo: boolean
 ): Set<string> {
     const ids = new Set<string>()
     if (!ativo) return ids
     for (const item of lista) {
         const id = idDe(item)
-        if (aguardando(item) && minutosPrioridade(horarios[id], minutosAgora) !== null) ids.add(id)
+        if (aguardando(item) && minutosDoHorario(horarios[id] ?? null) !== null) ids.add(id)
     }
     return ids
 }
 
 /**
  * Prioridade de agendamento entre dois atendimentos que aguardam chamada (modo
- * "agendamento"). Vem antes quem é agendado e o horário já chegou, pelo horário
- * agendado (quem chegou atrasado não perde a vez). Sem agendamento, adiantado
- * ou sem horário: empate (segue a ordem por tempo de espera).
+ * "agendamento"). Agendado com horário vem sempre antes, pelo horário agendado,
+ * mesmo que ainda não tenha dado a hora ou que tenha chegado atrasado. Sem
+ * agendamento ou sem horário: empate (segue a ordem por tempo de espera).
  */
 export function compararPrioridadeAgendamento(
     horarioA: string | null | undefined,
-    horarioB: string | null | undefined,
-    minutosAgora: number
+    horarioB: string | null | undefined
 ): number {
-    const a = minutosPrioridade(horarioA, minutosAgora)
-    const b = minutosPrioridade(horarioB, minutosAgora)
+    const a = minutosDoHorario(horarioA ?? null)
+    const b = minutosDoHorario(horarioB ?? null)
     if (a === null && b === null) return 0
     if (a === null) return 1
     if (b === null) return -1
