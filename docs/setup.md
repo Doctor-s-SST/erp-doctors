@@ -30,6 +30,7 @@ Ficam em `.env.local` (não versionado). As variáveis `N8N_*` são usadas apena
 | `N8N_API_KEY` | chave enviada no cabeçalho `x-api-key` aos webhooks |
 | `N8N_WEBHOOK_URL` | importação de ficha por PDF (`extracao_aso_pdf`) |
 | `N8N_WEBHOOK_SEQUENCIAL_URL` | importação por sequencial (`extracao_aso_sequencial`) |
+| `N8N_WEBHOOK_TOTEM_URL` | totem: cadastro por CPF e pedido de exame no SOC (`totem_soc`); opcional ([totem.md](totem.md)) |
 | `N8N_WEBHOOK_CONSULTA_RELAT_URL` | consulta de jobs (`consultar_relatorio`) |
 | `N8N_WEBHOOK_RELATORIO_ATENDIMENTOS_URL` | relatório geral (`relatorio_atendimento_geral_erp`) |
 | `N8N_WEBHOOK_INDICADORES_URL` | indicadores (`indicadores_mensais`) |

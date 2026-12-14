@@ -23,6 +23,7 @@
 | integrações (SOC) | `configuracoes/integracoes/page.tsx`, funções `get_integracao_soc` e `salvar_integracao_soc` |
 | prioridade dos agendados nas filas | `hooks/useAgendamentosFila.ts`, `components/recepcao/HorarioAgendado.tsx`, `compararPrioridadeAgendamento` e `idsComPrioridade` em `lib/agendamentos.ts`; ordenação em `senhas-recepcao/page.tsx` e `filas/[id]/page.tsx`; opção em `configuracoes/unidade` |
 | agendamentos do SOC | fluxo n8n `docs/n8n/sincronizar_agendamentos_soc.json`, tabelas `agendamentos` e `agendamentos_sincronizacoes`, função `sincronizar_agendamentos`, `docs/agendamentos.md` |
+| totem de autoatendimento | `(full-width-pages)/totem/page.tsx`, `lib/totem.ts`, `api/totem/route.ts`, fluxo n8n `docs/n8n/totem_soc.json`, migração `2026-12-11_totem.sql`; perfil `totem` em `lib/proxy-supabase.ts`, `SignInForm.tsx`, `UserFormDialog.tsx` e `configuracoes/users` (ver [totem.md](totem.md)) |
 | relatórios | `sistema-filas/relatorios/*`, `src/app/api/relatorio*` |
 | indicadores | `analise-dados/*`, `api/indicadores*` |
 | ASO | `aso/*`, `lib/aso-assinatura.ts`, `api/enviar-asos-concluidos` |

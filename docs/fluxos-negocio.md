@@ -2,7 +2,7 @@
 
 ## Atendimento
 
-1. A senha (Normal ou Preferencial) é gerada e impressa pelo aplicativo Java da recepção. O botão de gerar senha da tela também registra a senha, mas não imprime.
+1. A senha (Normal ou Preferencial) é gerada e impressa pelo aplicativo Java da recepção. O botão de gerar senha da tela também registra a senha, mas não imprime. No totem de autoatendimento, o agendado com ficha do dia (ou criada no SOC pelo totem) é encaminhado direto às especialidades (passos 2 a 4 automáticos) e os demais ficam registrados com o nome para a recepção; o painel chama pelo nome (ver [totem.md](totem.md)).
 2. A recepcionista ativa o guichê, chama a senha (o painel anuncia) e importa a ficha do SOC por PDF ou número sequencial.
 3. Após conferir dados e exames, a ficha é salva: o sistema grava `atendimentos` e os itens em `atendimento_exames`. Só entram exames cadastrados no sistema.
 4. Ao finalizar a recepção (contagem de 30 segundos, ou 30 minutos para encaixe, cancelável), o paciente passa a `AGUARDANDO_EXAMES` e aparece nas filas das especialidades.
