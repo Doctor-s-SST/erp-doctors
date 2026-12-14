@@ -46,7 +46,12 @@ const EXPORTA_DADOS_PADRAO = [
     {
         identificador: "exames_funcionario",
         nome: "Exames do Funcionário",
-        uso: "Totem: exames da ficha criada no SOC, pelo tipo de exame.",
+        uso: "Totem: exames da ficha criada no SOC, pelo tipo de exame (exceto periódico).",
+    },
+    {
+        identificador: "convocacao_exames",
+        nome: "Convocação de Exames",
+        uso: "Totem: exames do periódico, vencidos e a vencer até o mês seguinte.",
     },
 ];
 
