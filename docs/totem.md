@@ -53,7 +53,7 @@ Falha: `{ ok: false, erro }`. Tipos sem coluna de aplicação (consulta, enferma
 
 ## Limitações conhecidas
 
-- O SOC não aceita requisições em paralelo; vários totens confirmando ao mesmo tempo podem chamar o web service juntos.
+- O SOC não aceita requisições em paralelo ("limite de invocações simultâneas"); vários totens confirmando ao mesmo tempo podem chamar o web service juntos. A data de resultado vai um exame a cada 1,5 s (o batching do n8n não espera a resposta anterior), com até 3 tentativas e 3 s entre elas no node WS Resultado de Exame; o que ainda falhar vira alerta na recepção.
 - O atendimento criado pelo totem não passa por `EM_RECEPCAO`; nos indicadores de tempo da recepção ele não tem duração de guichê.
 - O primeiro nome é mostrado para quem digitar um CPF agendado; o totem deve ficar em área supervisionada.
 - O perfil `totem`, como os demais, chama as outras rotas de API que só exigem sessão.

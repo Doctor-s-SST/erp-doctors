@@ -3,7 +3,7 @@
   "nodes": [
     {
       "parameters": {
-        "content": "## Totem: SOC (ficha do dia, cadastro por CPF e pedido de exame)\n\nChamado só pelo servidor do ERP (rota `/api/totem`, variável `N8N_WEBHOOK_TOTEM_URL`), com o cabeçalho `x-api-key`.\n\nAções (campo `acao` do corpo):\n- **fichas_do_dia** `{ unidade_id, codigo_empresa, codigo_funcionario }` → Exporta Dados `pedido_exame` (o mesmo da sincronização de agendamentos) com a data de hoje → `{ ok, sequenciais: [...] }`.\n- **cadastro_cpf** `{ unidade_id, cpf }` → Exporta Dados `cadastro_funcionario_cpf` → `{ ok, funcionarios: [...] }` (sem endereço, e-mail ou telefone).\n- **incluir_pedido** `{ unidade_id, codigo_empresa, codigo_funcionario, tipo_exame }` → 1) Exporta Dados `exames_funcionario` (todos os exames do funcionário pelos riscos, marcados para o tipo); fora do admissional, 1b) Exporta Dados `convocacao_exames` (pendentes até o fim do mês atual + antecedência) e filtro: entram os nunca feitos, os vencidos ou a vencer na antecedência, os pendentes na convocação e os exames padrão (Configurações > Unidade > Totem: `totem_meses_antecedencia`, `totem_exames_padrao`); 2) web service Resultado de Exames, `incluirPedidoExame`, com esses exames; 3) `resultadoExamesPorFuncionarioFicha`, um exame por vez, com a data de resultado de hoje (como no ASO Rápido), se ligado em Unidade > Totem e menos os exames da lista sem data → `{ ok, sequencial_ficha, exames, resultados_gravados, falhas_resultado, exames_vigentes, exames_sem_data, sem_medico, periodo_convocacao, aviso_convocacao }`.\n\nConfiguração no banco: **Configurações > Unidade > Totem** (antecedência e exames padrão, tabela `unidades`) e **Configurações > Integrações** (empresa principal, responsável, usuário, username e chave do WS-Security, URL do Exporta Dados, URL do WSDL \"Resultado de Exames\", código do médico da ficha e os Exporta Dados \"Pedido de Exame\", \"Cadastro de funcionário por CPF\", \"Exames do Funcionário\" e \"Convocação de Exames\").\n\nCada chamada passa por **Prepara segurança → Crypto (SHA1) → Monta SOAP → HTTP**, como no fluxo de agendamentos, uma depois da outra. O SOC não aceita requisições em paralelo: evite vários totens confirmando no mesmo segundo.\n\n**Antes de ativar:** escolha a credencial **Header Auth** no Webhook (nome `x-api-key`, valor = `N8N_API_KEY` do ERP) e a credencial do Supabase (service_role) nos três nodes do Supabase.",
+        "content": "## Totem: SOC (ficha do dia, cadastro por CPF e pedido de exame)\n\nChamado só pelo servidor do ERP (rota `/api/totem`, variável `N8N_WEBHOOK_TOTEM_URL`), com o cabeçalho `x-api-key`.\n\nAções (campo `acao` do corpo):\n- **fichas_do_dia** `{ unidade_id, codigo_empresa, codigo_funcionario }` → Exporta Dados `pedido_exame` (o mesmo da sincronização de agendamentos) com a data de hoje → `{ ok, sequenciais: [...] }`.\n- **cadastro_cpf** `{ unidade_id, cpf }` → Exporta Dados `cadastro_funcionario_cpf` → `{ ok, funcionarios: [...] }` (sem endereço, e-mail ou telefone).\n- **incluir_pedido** `{ unidade_id, codigo_empresa, codigo_funcionario, tipo_exame }` → 1) Exporta Dados `exames_funcionario` (todos os exames do funcionário pelos riscos, marcados para o tipo); fora do admissional, 1b) Exporta Dados `convocacao_exames` (pendentes até o fim do mês atual + antecedência) e filtro: entram os nunca feitos, os vencidos ou a vencer na antecedência, os pendentes na convocação e os exames padrão (Configurações > Unidade > Totem: `totem_meses_antecedencia`, `totem_exames_padrao`); 2) web service Resultado de Exames, `incluirPedidoExame`, com esses exames; 3) `resultadoExamesPorFuncionarioFicha`, um exame por vez, com a data de resultado de hoje (como no ASO Rápido), se ligado em Unidade > Totem e menos os exames da lista sem data → `{ ok, sequencial_ficha, exames, resultados_gravados, falhas_resultado, exames_vigentes, exames_sem_data, sem_medico, periodo_convocacao, aviso_convocacao }`.\n\nConfiguração no banco: **Configurações > Unidade > Totem** (antecedência e exames padrão, tabela `unidades`) e **Configurações > Integrações** (empresa principal, responsável, usuário, username e chave do WS-Security, URL do Exporta Dados, URL do WSDL \"Resultado de Exames\", código do médico da ficha e os Exporta Dados \"Pedido de Exame\", \"Cadastro de funcionário por CPF\", \"Exames do Funcionário\" e \"Convocação de Exames\").\n\nCada chamada passa por **Prepara segurança → Crypto (SHA1) → Monta SOAP → HTTP**, como no fluxo de agendamentos, uma depois da outra. O SOC não aceita requisições em paralelo (\"limite de invocações simultâneas\"): a data de resultado vai um exame a cada 1,5 s, com até 3 tentativas. Evite vários totens confirmando no mesmo segundo.\n\n**Antes de ativar:** escolha a credencial **Header Auth** no Webhook (nome `x-api-key`, valor = `N8N_API_KEY` do ERP) e a credencial do Supabase (service_role) nos três nodes do Supabase.",
         "height": 560,
         "width": 660
       },
@@ -214,7 +214,7 @@
           },
           "conditions": [
             {
-              "id": "72918ede-48d8-454e-9df1-fce25d0944c9",
+              "id": "722ac448-e509-4308-ad82-5814e0b964ef",
               "leftValue": "={{ $json.etapa }}",
               "rightValue": "convocacao",
               "operator": {
@@ -347,7 +347,7 @@
           },
           "conditions": [
             {
-              "id": "6607de14-9e52-46c0-bf27-8230d38f864b",
+              "id": "ec01defe-09c5-4283-b657-c8f289870a80",
               "leftValue": "={{ $json.etapa }}",
               "rightValue": "exames",
               "operator": {
@@ -480,7 +480,7 @@
           },
           "conditions": [
             {
-              "id": "e4f47f57-03e4-4fb8-bacc-2c4925c01a71",
+              "id": "3524e19b-fbae-41e3-b753-52b3fa6334e7",
               "leftValue": "={{ $json.ok === true && ($json.exames_resultado || []).length > 0 }}",
               "rightValue": "",
               "operator": {
@@ -583,7 +583,7 @@
           "batching": {
             "batch": {
               "batchSize": 1,
-              "batchInterval": 300
+              "batchInterval": 1500
             }
           }
         }
@@ -596,7 +596,10 @@
         4840,
         680
       ],
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
     },
     {
       "parameters": {
