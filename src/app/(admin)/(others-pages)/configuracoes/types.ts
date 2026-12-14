@@ -88,4 +88,5 @@ export interface UnidadeConfiguracao {
     totem_exames_padrao?: string[] | null;
     totem_gravar_data_resultado?: boolean | null;
     totem_exames_sem_data_resultado?: string[] | null;
+    totem_riscos_formulario?: string[] | null;
 }

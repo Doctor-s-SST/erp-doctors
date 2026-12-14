@@ -8,7 +8,7 @@
 --
 -- atendimentos.alertas_totem: avisos do atendimento criado pelo totem, mostrados
 --   na Chamada de Senhas (recepção) com um ícone. Lista de { tipo, texto }:
---   demissional, sem_medico, exames_fora_kanban, data_resultado.
+--   demissional, sem_medico, exames_fora_kanban, data_resultado, aso.
 --   Gravado pelo próprio usuário do totem (política atendimentos_unit_isolation).
 --
 -- Rodar no SQL Editor do Supabase. Não altera dados existentes.
@@ -25,7 +25,7 @@ COMMENT ON COLUMN public.unidades.totem_exames_sem_data_resultado IS 'Totem: exa
 ALTER TABLE public.atendimentos
     ADD COLUMN IF NOT EXISTS alertas_totem jsonb;
 
-COMMENT ON COLUMN public.atendimentos.alertas_totem IS 'Avisos do atendimento criado pelo totem para a recepção: [{ tipo, texto }] (demissional, sem_medico, exames_fora_kanban, data_resultado). Nulo = sem aviso.';
+COMMENT ON COLUMN public.atendimentos.alertas_totem IS 'Avisos do atendimento criado pelo totem para a recepção: [{ tipo, texto }] (demissional, sem_medico, exames_fora_kanban, data_resultado, aso). Nulo = sem aviso.';
 
 COMMIT;
 

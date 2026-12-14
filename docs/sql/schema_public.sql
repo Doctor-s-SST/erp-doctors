@@ -3700,7 +3700,7 @@ CREATE TABLE public.atendimentos (
 
 ALTER TABLE ONLY public.atendimentos REPLICA IDENTITY FULL;
 
-COMMENT ON COLUMN public.atendimentos.alertas_totem IS 'Avisos do atendimento criado pelo totem para a recepção: [{ tipo, texto }] (demissional, sem_medico, exames_fora_kanban, data_resultado). Nulo = sem aviso.';
+COMMENT ON COLUMN public.atendimentos.alertas_totem IS 'Avisos do atendimento criado pelo totem para a recepção: [{ tipo, texto }] (demissional, sem_medico, exames_fora_kanban, data_resultado, aso, formulario). Nulo = sem aviso.';
 
 
 --
@@ -4181,6 +4181,7 @@ CREATE TABLE public.unidades (
     totem_exames_padrao text[] DEFAULT ARRAY['clínico'::text] NOT NULL,
     totem_gravar_data_resultado boolean DEFAULT true NOT NULL,
     totem_exames_sem_data_resultado text[] DEFAULT '{}'::text[] NOT NULL,
+    totem_riscos_formulario text[] DEFAULT '{}'::text[] NOT NULL,
     CONSTRAINT unidades_prioridade_fila_check CHECK ((prioridade_fila = ANY (ARRAY['chegada'::text, 'agendamento'::text]))),
     CONSTRAINT unidades_tempo_finalizacao_encaixe_minutos_check CHECK (((tempo_finalizacao_encaixe_minutos >= 1) AND (tempo_finalizacao_encaixe_minutos <= 240))),
     CONSTRAINT unidades_tempo_alerta_espera_minutos_check CHECK (((tempo_alerta_espera_minutos >= 1) AND (tempo_alerta_espera_minutos <= 600))),
@@ -4196,6 +4197,7 @@ CREATE TABLE public.unidades (
 --
 
 COMMENT ON COLUMN public.unidades.totem_meses_antecedencia IS 'Totem: meses de antecedência para antecipar exames (vence até o fim do mês atual + N entra no pedido). 0 = só os do mês atual e vencidos.';
+COMMENT ON COLUMN public.unidades.totem_riscos_formulario IS 'Totem: riscos do SOC que exigem o formulário psicossocial (código do risco, código eSocial ou parte do nome, sem acento/maiúscula). Vazio = não consulta.';
 COMMENT ON COLUMN public.unidades.totem_gravar_data_resultado IS 'Totem: grava no SOC a data de resultado (hoje) nos exames da ficha criada pelo totem.';
 COMMENT ON COLUMN public.unidades.totem_exames_sem_data_resultado IS 'Totem: exames sem data de resultado mesmo com a gravação ligada (código SOC ou parte do nome, sem acento/maiúscula).';
 COMMENT ON COLUMN public.unidades.totem_exames_padrao IS 'Totem: exames que entram sempre no pedido (código SOC ou parte do nome, sem acento/maiúscula). Ex.: clínico.';
