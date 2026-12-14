@@ -3694,10 +3694,13 @@ CREATE TABLE public.atendimentos (
     tipo_exame text,
     finalizado_recepcao timestamp with time zone,
     status_teste text,
-    finaliza_recepcao_em timestamp with time zone
+    finaliza_recepcao_em timestamp with time zone,
+    alertas_totem jsonb
 );
 
 ALTER TABLE ONLY public.atendimentos REPLICA IDENTITY FULL;
+
+COMMENT ON COLUMN public.atendimentos.alertas_totem IS 'Avisos do atendimento criado pelo totem para a recepção: [{ tipo, texto }] (demissional, sem_medico, exames_fora_kanban, data_resultado). Nulo = sem aviso.';
 
 
 --
@@ -4176,6 +4179,8 @@ CREATE TABLE public.unidades (
     prioridade_fila text DEFAULT 'chegada'::text NOT NULL,
     totem_meses_antecedencia smallint DEFAULT 1 NOT NULL,
     totem_exames_padrao text[] DEFAULT ARRAY['clínico'::text] NOT NULL,
+    totem_gravar_data_resultado boolean DEFAULT true NOT NULL,
+    totem_exames_sem_data_resultado text[] DEFAULT '{}'::text[] NOT NULL,
     CONSTRAINT unidades_prioridade_fila_check CHECK ((prioridade_fila = ANY (ARRAY['chegada'::text, 'agendamento'::text]))),
     CONSTRAINT unidades_tempo_finalizacao_encaixe_minutos_check CHECK (((tempo_finalizacao_encaixe_minutos >= 1) AND (tempo_finalizacao_encaixe_minutos <= 240))),
     CONSTRAINT unidades_tempo_alerta_espera_minutos_check CHECK (((tempo_alerta_espera_minutos >= 1) AND (tempo_alerta_espera_minutos <= 600))),
@@ -4191,6 +4196,8 @@ CREATE TABLE public.unidades (
 --
 
 COMMENT ON COLUMN public.unidades.totem_meses_antecedencia IS 'Totem: meses de antecedência para antecipar exames (vence até o fim do mês atual + N entra no pedido). 0 = só os do mês atual e vencidos.';
+COMMENT ON COLUMN public.unidades.totem_gravar_data_resultado IS 'Totem: grava no SOC a data de resultado (hoje) nos exames da ficha criada pelo totem.';
+COMMENT ON COLUMN public.unidades.totem_exames_sem_data_resultado IS 'Totem: exames sem data de resultado mesmo com a gravação ligada (código SOC ou parte do nome, sem acento/maiúscula).';
 COMMENT ON COLUMN public.unidades.totem_exames_padrao IS 'Totem: exames que entram sempre no pedido (código SOC ou parte do nome, sem acento/maiúscula). Ex.: clínico.';
 
 COMMENT ON COLUMN public.unidades.tempo_meta_recepcao_minutos IS 'Meta de tempo de atendimento da recepção (min) no farol da Gestão de Tempo; vazio = sem farol.';

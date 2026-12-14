@@ -29,6 +29,7 @@ import { formatarCEP, formatarCNPJ, somenteNumeros, validarArquivoLogo } from ".
 import { mensagemErroConfiguracao } from "../utils";
 
 type Aba = "empresa" | "atendimento" | "totem";
+type ListaExamesTotem = "totem_exames_padrao" | "totem_exames_sem_data_resultado";
 
 export default function UnidadeConfigPage() {
     const [loading, setLoading] = useState(true);
@@ -54,8 +55,11 @@ export default function UnidadeConfigPage() {
         window.history.replaceState(null, "", valor === "empresa" ? window.location.pathname : `#${valor}`);
     };
 
-    // Exame padrão do totem sendo digitado (antes de "Adicionar").
-    const [novoExamePadrao, setNovoExamePadrao] = useState("");
+    // Exames das listas do totem sendo digitados (antes de "Adicionar").
+    const [novoExame, setNovoExame] = useState<Record<ListaExamesTotem, string>>({
+        totem_exames_padrao: "",
+        totem_exames_sem_data_resultado: "",
+    });
 
     const [form, setForm] = useState({
         nome: "",
@@ -83,6 +87,8 @@ export default function UnidadeConfigPage() {
         prioridade_fila: "chegada" as "chegada" | "agendamento",
         totem_meses_antecedencia: "1",
         totem_exames_padrao: ["clínico"] as string[],
+        totem_gravar_data_resultado: true,
+        totem_exames_sem_data_resultado: [] as string[],
     });
 
     // =========================================
@@ -147,6 +153,8 @@ export default function UnidadeConfigPage() {
                 prioridade_fila: unidadeData.prioridade_fila === "agendamento" ? "agendamento" : "chegada",
                 totem_meses_antecedencia: String(unidadeData.totem_meses_antecedencia ?? 1),
                 totem_exames_padrao: Array.isArray(unidadeData.totem_exames_padrao) ? unidadeData.totem_exames_padrao : ["clínico"],
+                totem_gravar_data_resultado: unidadeData.totem_gravar_data_resultado ?? true,
+                totem_exames_sem_data_resultado: Array.isArray(unidadeData.totem_exames_sem_data_resultado) ? unidadeData.totem_exames_sem_data_resultado : [],
             });
         } catch (error: unknown) {
             toast.error(mensagemErroConfiguracao(error));
@@ -336,6 +344,8 @@ export default function UnidadeConfigPage() {
                     prioridade_fila: form.prioridade_fila,
                     totem_meses_antecedencia: mesesAntecedencia,
                     totem_exames_padrao: form.totem_exames_padrao,
+                    totem_gravar_data_resultado: form.totem_gravar_data_resultado,
+                    totem_exames_sem_data_resultado: form.totem_exames_sem_data_resultado,
                 })
                 .eq("id", unidade.id);
 
@@ -350,15 +360,60 @@ export default function UnidadeConfigPage() {
         }
     };
 
-    const adicionarExamePadrao = () => {
-        const valor = novoExamePadrao.trim();
+    const adicionarExame = (lista: ListaExamesTotem) => {
+        const valor = novoExame[lista].trim();
         if (!valor) return;
         const chave = valor.toLowerCase();
-        if (!form.totem_exames_padrao.some((e) => e.toLowerCase() === chave)) {
-            setForm({ ...form, totem_exames_padrao: [...form.totem_exames_padrao, valor] });
+        if (!form[lista].some((e) => e.toLowerCase() === chave)) {
+            setForm({ ...form, [lista]: [...form[lista], valor] });
         }
-        setNovoExamePadrao("");
+        setNovoExame({ ...novoExame, [lista]: "" });
     };
+
+    /** Lista de exames do totem (código SOC ou parte do nome) com Adicionar e remover. */
+    const listaExames = (lista: ListaExamesTotem, vazio: string, desabilitada = false) => (
+        <div className={`space-y-2 ${desabilitada ? "opacity-50" : ""}`}>
+            <div className="flex gap-2">
+                <Input
+                    placeholder="Código SOC ou parte do nome (ex.: clínico)"
+                    value={novoExame[lista]}
+                    disabled={desabilitada}
+                    onChange={(e) => setNovoExame({ ...novoExame, [lista]: e.target.value })}
+                    onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                            e.preventDefault();
+                            adicionarExame(lista);
+                        }
+                    }}
+                    className="h-12"
+                />
+                <Button type="button" variant="outline" disabled={desabilitada} onClick={() => adicionarExame(lista)} className="h-12">
+                    <Plus className="w-4 h-4 mr-1" />
+                    Adicionar
+                </Button>
+            </div>
+            <div className="flex flex-wrap gap-2">
+                {form[lista].length === 0 && <span className="text-[11px] text-slate-400">{vazio}</span>}
+                {form[lista].map((exame) => (
+                    <span
+                        key={exame}
+                        className="flex items-center gap-1 rounded-lg border border-gray-200 px-3 py-1.5 text-[11px] font-bold text-slate-700 dark:border-gray-800 dark:text-slate-200"
+                    >
+                        {exame}
+                        <button
+                            type="button"
+                            aria-label={`Remover ${exame}`}
+                            disabled={desabilitada}
+                            onClick={() => setForm({ ...form, [lista]: form[lista].filter((e) => e !== exame) })}
+                            className="text-slate-400 hover:text-red-500"
+                        >
+                            <X className="w-3.5 h-3.5" />
+                        </button>
+                    </span>
+                ))}
+            </div>
+        </div>
+    );
 
     const buscarCep = async (cep: string) => {
         const cepLimpo = cep.replace(/\D/g, '');
@@ -1090,50 +1145,34 @@ export default function UnidadeConfigPage() {
                                 <label className="text-[10px] font-black uppercase text-slate-500">
                                     Exames padrão (entram sempre)
                                 </label>
-                                <div className="flex gap-2">
-                                    <Input
-                                        placeholder="Código SOC ou parte do nome (ex.: clínico)"
-                                        value={novoExamePadrao}
-                                        onChange={(e) => setNovoExamePadrao(e.target.value)}
-                                        onKeyDown={(e) => {
-                                            if (e.key === "Enter") {
-                                                e.preventDefault();
-                                                adicionarExamePadrao();
-                                            }
-                                        }}
-                                        className="h-12"
-                                    />
-                                    <Button type="button" variant="outline" onClick={adicionarExamePadrao} className="h-12">
-                                        <Plus className="w-4 h-4 mr-1" />
-                                        Adicionar
-                                    </Button>
-                                </div>
-                                <div className="flex flex-wrap gap-2">
-                                    {form.totem_exames_padrao.length === 0 && (
-                                        <span className="text-[11px] text-slate-400">Nenhum exame padrão.</span>
-                                    )}
-                                    {form.totem_exames_padrao.map((exame) => (
-                                        <span
-                                            key={exame}
-                                            className="flex items-center gap-1 rounded-lg border border-gray-200 px-3 py-1.5 text-[11px] font-bold text-slate-700 dark:border-gray-800 dark:text-slate-200"
-                                        >
-                                            {exame}
-                                            <button
-                                                type="button"
-                                                aria-label={`Remover ${exame}`}
-                                                onClick={() =>
-                                                    setForm({ ...form, totem_exames_padrao: form.totem_exames_padrao.filter((e) => e !== exame) })
-                                                }
-                                                className="text-slate-400 hover:text-red-500"
-                                            >
-                                                <X className="w-3.5 h-3.5" />
-                                            </button>
-                                        </span>
-                                    ))}
-                                </div>
+                                {listaExames("totem_exames_padrao", "Nenhum exame padrão.")}
                                 <p className="text-[10px] text-slate-400">
                                     Só entram se fizerem parte dos exames do funcionário. O nome é comparado sem acento e sem diferenciar maiúsculas.
                                 </p>
+                            </div>
+
+                            <div className="space-y-3 border-t border-gray-200 pt-6 dark:border-gray-800 lg:max-w-xl">
+                                <div>
+                                    <h3 className="text-[10px] font-black uppercase text-slate-500">Data de resultado no SOC</h3>
+                                    <p className="text-[11px] text-slate-500">
+                                        Depois de criar a ficha, o totem grava a data de hoje como Dt. Resultado de cada exame, como no ASO Rápido. Se falhar, a recepção vê o alerta no atendimento.
+                                    </p>
+                                </div>
+                                <label className="flex w-fit cursor-pointer items-center gap-3 rounded-xl border border-gray-200 p-3 dark:border-gray-800">
+                                    <input
+                                        type="checkbox"
+                                        checked={form.totem_gravar_data_resultado}
+                                        onChange={(e) => setForm({ ...form, totem_gravar_data_resultado: e.target.checked })}
+                                        className="h-5 w-5"
+                                    />
+                                    <span className="text-xs font-bold uppercase text-slate-700 dark:text-slate-200">
+                                        Preencher a data de resultado
+                                    </span>
+                                </label>
+                                <label className="text-[10px] font-black uppercase text-slate-500">
+                                    Exames sem data de resultado
+                                </label>
+                                {listaExames("totem_exames_sem_data_resultado", "Todos os exames recebem a data.", !form.totem_gravar_data_resultado)}
                             </div>
                         </div>
                         )}
