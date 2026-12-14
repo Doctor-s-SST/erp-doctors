@@ -6121,7 +6121,7 @@ CREATE INDEX IF NOT EXISTS agendamentos_atendimento_idx ON public.agendamentos (
 COMMENT ON TABLE public.agendamentos IS 'Agendados do SOC por dia (sincronizados pelo n8n). Base da lista de agendados, da ordem das filas e dos indicadores de comparecimento e encaixe.';
 COMMENT ON COLUMN public.agendamentos.horario IS 'Horário agendado (ED2). Nulo quando o agendamento foi feito no próprio dia (o ED2 só traz agendamentos futuros).';
 COMMENT ON COLUMN public.agendamentos.cpf IS 'CPF só com dígitos; usado para ligar o agendamento ao atendimento.';
-COMMENT ON COLUMN public.agendamentos.tipo_compromisso IS 'TIPOCOMPROMISSO do SOC: 1 Periódico, 2 Admissional, 3 Retorno ao Trabalho, 4 Mudança de Função, 5 Demissional, 6 Monitoramento Pontual, 10 Consulta, 12 Acidente, 13 Licença Médica, 14 Enfermagem, 20 Terceiros, 30 Consulta Assistencial, 50 Odontológica, >900 Ficha Personalizada.';
+COMMENT ON COLUMN public.agendamentos.tipo_compromisso IS 'TIPOCOMPROMISSO do SOC: 1 Admissional, 2 Periódico, 3 Retorno ao Trabalho, 4 Mudança de Função, 5 Demissional, 6 Monitoramento Pontual, 10 Consulta, 12 Acidente, 13 Licença Médica, 14 Enfermagem, 20 Terceiros, 30 Consulta Assistencial, 50 Odontológica, >900 Ficha Personalizada. A documentação do Exporta Dados traz 1 e 2 trocados.';
 COMMENT ON COLUMN public.agendamentos.atendimento_id IS 'Atendimento do sistema ligado a este agendamento (preenchido na recepção, fase 2).';
 COMMENT ON COLUMN public.agendamentos.removido_soc_em IS 'O agendamento deixou de vir do SOC (cancelado ou remarcado). Nulo enquanto continuar na agenda.';
 COMMENT ON COLUMN public.agendamentos.primeira_sincronizacao_em IS 'Quando o agendamento apareceu pela primeira vez (antecedência do agendamento nos indicadores).';
