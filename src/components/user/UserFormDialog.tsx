@@ -252,6 +252,7 @@ export default function UserFormDialog({ open, onOpenChange, user, unidadeAtiva,
                                                 <SelectItem value="especialista">Especialista</SelectItem>
                                                 <SelectItem value="operador">Operador</SelectItem>
                                                 <SelectItem value="painel">Painel</SelectItem>
+                                                <SelectItem value="totem">Totem</SelectItem>
                                             </SelectContent>
                                         </Select>
                                     )}

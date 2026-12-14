@@ -38,6 +38,16 @@ const EXPORTA_DADOS_PADRAO = [
         nome: "Pedido de Exame",
         uso: "Sequencial da ficha e busca por CPF.",
     },
+    {
+        identificador: "cadastro_funcionario_cpf",
+        nome: "Cadastro de funcionário por CPF (Busca avançada)",
+        uso: "Totem: confirma no SOC quem chega sem agendamento.",
+    },
+    {
+        identificador: "exames_funcionario",
+        nome: "Exames do Funcionário",
+        uso: "Totem: exames da ficha criada no SOC, pelo tipo de exame.",
+    },
 ];
 
 const PADRAO_POR_IDENTIFICADOR = new Map(EXPORTA_DADOS_PADRAO.map((e) => [e.identificador, e]));
@@ -55,6 +65,12 @@ const OUTROS_WEBSERVICES = [
         nome: "Download de Arquivos",
         descricao: "Download dos arquivos do GED.",
         placeholder: "endereço do WSDL do Download de Arquivos",
+    },
+    {
+        identificador: "resultado_exames",
+        nome: "Resultado de Exames",
+        descricao: "Totem: cria a ficha (incluirPedidoExame) do agendado sem ficha do dia.",
+        placeholder: "endereço do WSDL do Resultado de Exames",
     },
 ];
 
@@ -182,6 +198,7 @@ interface ConfigSalva {
     ws_senha_definida: boolean;
     ws_senha_final: string | null;
     codigo_usuario_agenda: string | null;
+    codigo_medico_ficha: string | null;
     updated_at: string | null;
 }
 
@@ -251,6 +268,7 @@ export default function IntegracoesPage() {
     const [wsUrl, setWsUrl] = useState("");
     const [wsUrls, setWsUrls] = useState<Record<string, string>>({});
     const [codigoAgenda, setCodigoAgenda] = useState("");
+    const [codigoMedico, setCodigoMedico] = useState("");
     const [atualizadoEm, setAtualizadoEm] = useState<string | null>(null);
 
     const [linhas, setLinhas] = useState<LinhaExportaDados[]>([]);
@@ -271,6 +289,7 @@ export default function IntegracoesPage() {
             setWsUrl(config?.ws_url ?? "");
             setWsUrls(config?.ws_urls ?? {});
             setCodigoAgenda(config?.codigo_usuario_agenda ?? "");
+            setCodigoMedico(config?.codigo_medico_ficha ?? "");
             setAtualizadoEm(config?.updated_at ?? null);
 
             const salvos = (data?.exporta_dados ?? []) as ExportaDadosSalvo[];
@@ -365,6 +384,7 @@ export default function IntegracoesPage() {
                     ws_url: wsUrl,
                     ws_urls: wsUrls,
                     codigo_usuario_agenda: codigoAgenda,
+                    codigo_medico_ficha: codigoMedico,
                 },
                 p_exporta_dados: enviar.map((l) => {
                     const id = l.identificador.trim().toLowerCase();
@@ -471,6 +491,11 @@ export default function IntegracoesPage() {
                                 <label className={ROTULO}>Código do usuário Agenda</label>
                                 <Input value={codigoAgenda} onChange={(e) => setCodigoAgenda(e.target.value)} placeholder="agenda da unidade" className="h-11" />
                                 <p className={DICA}>Usado na sincronização de agendamentos. Vazio = não sincroniza.</p>
+                            </div>
+                            <div>
+                                <label className={ROTULO}>Código do médico da ficha</label>
+                                <Input value={codigoMedico} onChange={(e) => setCodigoMedico(e.target.value)} placeholder="código SOC do médico" className="h-11" />
+                                <p className={DICA}>Médico das fichas criadas pelo totem (Pedido de Exames). Vazio = sem médico.</p>
                             </div>
                         </div>
                     </CardContent>

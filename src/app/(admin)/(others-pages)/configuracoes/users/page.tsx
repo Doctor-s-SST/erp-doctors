@@ -151,6 +151,7 @@ export default function UsersManagementPage() {
                 { id: "recepcao", label: "RECEPÇÃO", icon: User },
                 { id: "especialista", label: "ESPECIALISTAS", icon: Stethoscope },
                 { id: "painel", label: "PAINEL", icon: Monitor },
+                { id: "totem", label: "TOTEM", icon: Monitor },
                 { id: "operador", label: "OPERADOR", icon: User },
               ].map((role) => (
                 <Button
@@ -235,7 +236,7 @@ export default function UsersManagementPage() {
                         <div className={`p-2 rounded-lg ${colorScheme.light}`}>
                           {user.role === 'admin' ? (
                             <ShieldAlert className={`w-5 h-5 ${colorScheme.text}`} />
-                          ) : user.role === 'painel' ? (
+                          ) : user.role === 'painel' || user.role === 'totem' ? (
                             <Monitor className={`w-5 h-5 ${colorScheme.text}`} />
                           ) : (
                             <User className={`w-5 h-5 ${colorScheme.text}`} />
@@ -272,7 +273,7 @@ export default function UsersManagementPage() {
                         )}
 
                         <Badge className={`${colorScheme.bg} text-white text-[9px] font-black border-none uppercase tracking-widest py-1`}>
-                          {user.role === 'recepcao' ? 'RECEPÇÃO' : user.role === 'admin' ? 'ADMIN' : user.role === 'especialista' ? 'ESPECIALISTA' : user.role === 'painel' ? 'PAINEL' : 'OPERADOR'}
+                          {user.role === 'recepcao' ? 'RECEPÇÃO' : user.role === 'admin' ? 'ADMIN' : user.role === 'especialista' ? 'ESPECIALISTA' : user.role === 'painel' ? 'PAINEL' : user.role === 'totem' ? 'TOTEM' : 'OPERADOR'}
                         </Badge>
                         {user.ativo ? (
                           <Badge className="bg-emerald-600 text-white text-[9px] font-black border-none uppercase tracking-widest py-1">

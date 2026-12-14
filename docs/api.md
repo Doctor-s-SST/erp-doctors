@@ -25,6 +25,7 @@ As rotas chamam o n8n com o cabeçalho `x-api-key` (`N8N_API_KEY`). No n8n, o bl
 | `POST /api/enviar-asos-concluidos` | `{ selecionados, jobId }` | job concluído (200) ou em processamento (202) | `altera_socged_asos` |
 | `POST /api/download-documento-ged` | `{ codigoGed, codigoEmpresa, codigoFuncionario }` | arquivo PDF | `download_ged` |
 | `POST /api/gerar-declaracao` | `{ item, unidade }` | arquivo PDF | geração local (Puppeteer) |
+| `POST /api/totem` | `{ acao: "consultar" \| "confirmar", cpf, preferencial }`; perfis admin e totem | situação do CPF e primeiro nome; ao confirmar, salas ou motivo (ver [totem.md](totem.md)) | `extracao_aso_sequencial` e `totem_soc` (ao confirmar) |
 
 Nas rotas de relatório e indicadores, a unidade é anexada pelo servidor a partir da sessão.
 
