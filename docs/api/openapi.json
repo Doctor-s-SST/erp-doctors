@@ -1162,7 +1162,7 @@
           "Webhooks n8n (internos)"
         ],
         "summary": "Workflow totem_soc",
-        "description": "Ficha do dia (Exporta Dados Pedido de Exame), cadastro de funcionário por CPF (Exporta Dados) e criação de ficha (Exporta Dados Exames do Funcionário + incluirPedidoExame + data de resultado por resultadoExamesPorFuncionarioFicha) para o totem.\n\nURL completa configurada no servidor do ERP em `N8N_WEBHOOK_TOTEM_URL`. Host do n8n não publicado nesta especificação.",
+        "description": "Ficha do dia (Exporta Dados Pedido de Exame), cadastro de funcionário por CPF (Exporta Dados) e criação de ficha (Exporta Dados Convocação de Exames no periódico ou Exames do Funcionário nos outros tipos + incluirPedidoExame + data de resultado por resultadoExamesPorFuncionarioFicha) para o totem.\n\nURL completa configurada no servidor do ERP em `N8N_WEBHOOK_TOTEM_URL`. Host do n8n não publicado nesta especificação.",
         "servers": [
           {
             "url": "https://{hostWebhookN8n}",
@@ -1317,6 +1317,11 @@
                           }
                         }
                       }
+                    },
+                    "periodo_convocacao": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "incluir_pedido no periódico: mês/ano (mm/aaaa) usado na Convocação de Exames; os exames vencidos e a vencer até esse mês entram no pedido"
                     }
                   }
                 }
