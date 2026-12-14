@@ -36,6 +36,21 @@ export type MotivoRecepcao =
     | "falha_soc"
     | "falha_sistema"
 
+/** Motivo legível, gravado na observação do atendimento para a recepção. */
+const TEXTO_MOTIVO: Record<MotivoRecepcao, string> = {
+    fora_da_agenda: "fora da agenda",
+    agenda_duplicada: "mais de um agendamento hoje",
+    sem_ficha: "sem ficha no SOC",
+    ficha_de_outro_dia: "ficha de outro dia",
+    ficha_divergente: "ficha de outro CPF",
+    sem_exames: "exames da ficha sem sala cadastrada",
+    tipo_exame_desconhecido: "tipo de exame sem ficha automática",
+    falha_pedido_exame: "falha ao criar a ficha no SOC",
+    nao_encontrado_soc: "não encontrado no SOC",
+    falha_soc: "falha ao importar a ficha do SOC",
+    falha_sistema: "falha no sistema",
+}
+
 export type RespostaConsulta =
     | { situacao: "cpf_invalido" }
     | { situacao: "ja_registrado"; primeiroNome: string | null }
@@ -91,8 +106,11 @@ export type ServicosSoc = {
     fichasDoDia: ((p: { codigoEmpresa: string; codigoFuncionario: string }) => Promise<string[]>) | null
     /** null = integração do totem não configurada. */
     cadastroPorCpf: ((cpf: string) => Promise<FuncionarioSoc[]>) | null
-    /** Cria a ficha (pedido de exame) e devolve o sequencial; null = não configurado. */
-    incluirPedidoExame: ((p: { codigoEmpresa: string; codigoFuncionario: string; tipoExame: number }) => Promise<string>) | null
+    /**
+     * Cria a ficha (pedido de exame) e devolve o sequencial e os nomes dos exames
+     * enviados; null = não configurado.
+     */
+    incluirPedidoExame: ((p: { codigoEmpresa: string; codigoFuncionario: string; tipoExame: number }) => Promise<{ sequencial: string; exames: string[] }>) | null
 }
 
 type DadosFicha = {
@@ -259,7 +277,8 @@ async function registrarAtendimento(
     unidadeId: string,
     preferencial: boolean,
     ficha: DadosFicha,
-    encaminhar: boolean
+    encaminhar: boolean,
+    motivo: MotivoRecepcao | null = null
 ): Promise<void> {
     const atendimentoId = await gerarSenha(supabase, unidadeId, preferencial)
     const especialidadesIds = ficha.especialidades.map((e) => e.id)
@@ -278,7 +297,7 @@ async function registrarAtendimento(
         p_codigo_empresa: ficha.codigoEmpresa,
         p_especialidades_ids: especialidadesIds,
         p_exames_nomes: ficha.exames,
-        p_observacao: OBSERVACAO_TOTEM,
+        p_observacao: motivo ? `${OBSERVACAO_TOTEM}: ${TEXTO_MOTIVO[motivo]}` : OBSERVACAO_TOTEM,
         p_unidade_id: unidadeId,
         p_encaixe: ficha.encaixe,
         p_tipo_exame: ficha.tipoExame,
@@ -337,23 +356,38 @@ async function analisarFicha(
     // Sequencial guardado na agenda pode ser de outro dia: exige um exame com a data de hoje.
     if (!fichaDeHoje && !examesRecebidos.some((ex) => dataIso(ex.data_exame) === hoje)) return { ok: false, motivo: "ficha_de_outro_dia", ficha: base }
 
+    // Mesma regra da recepção: só exames do dia ou sem data.
+    const doDia = examesRecebidos
+        .filter((ex) => !ex.data_exame || dataIso(ex.data_exame) === hoje)
+        .map((ex) => ({ exame: texto(ex.nome_exame), data: ex.data_exame ? String(ex.data_exame) : null }))
+    return escolherSalas(supabase, unidadeId, base, doDia)
+}
+
+/**
+ * Fica só com os exames cadastrados no sistema e escolhe as salas (Triagem e as
+ * especialidades desses exames). Sem sala: vai à recepção com os exames.
+ */
+async function escolherSalas(
+    supabase: SupabaseClient,
+    unidadeId: string,
+    base: DadosFicha,
+    examesRecebidos: { exame: string; data: string | null }[]
+): Promise<AnaliseFicha> {
     const [{ data: examesCadastrados, error: erroExames }, { data: especialidadesData, error: erroEsp }] = await Promise.all([
         supabase.from("exames").select("nome"),
         supabase.from("especialidades").select("id, nome, exames(nome)").eq("unidade_id", unidadeId),
     ])
     if (erroExames || erroEsp) throw erroExames ?? erroEsp
 
-    // Mesma regra da recepção: só exames cadastrados, do dia ou sem data.
     const oficiais = new Set((examesCadastrados || []).map((e) => normalizarTexto(e.nome)))
-    const exames = examesRecebidos
-        .filter((ex) => oficiais.has(normalizarTexto(ex.nome_exame)) && (!ex.data_exame || dataIso(ex.data_exame) === hoje))
-        .map((ex) => ({ exame: texto(ex.nome_exame), data: ex.data_exame ?? null }))
+    const exames = examesRecebidos.filter((ex) => oficiais.has(normalizarTexto(ex.exame)))
 
     const especialidades = (especialidadesData || []) as Especialidade[]
     const nomesExames = new Set(exames.map((e) => normalizarTexto(e.exame)))
     const triagem = especialidades.find((e) => e.nome.toLowerCase().includes("triagem"))
     const porExame = especialidades.filter((esp) => esp.exames?.some((ex) => nomesExames.has(normalizarTexto(ex.nome))))
-    if (exames.length === 0 || porExame.length === 0) return { ok: false, motivo: "sem_exames", ficha: base }
+    // Sem sala: a recepção recebe a ficha com os exames que vieram, para escolher as salas.
+    if (exames.length === 0 || porExame.length === 0) return { ok: false, motivo: "sem_exames", ficha: { ...base, exames } }
 
     const selecionadas = Array.from(new Map([...(triagem ? [triagem] : []), ...porExame].map((e) => [e.id, e])).values())
     return { ok: true, ficha: { ...base, exames, especialidades: selecionadas } }
@@ -425,7 +459,7 @@ export async function confirmarTotem(
     const aguardarRecepcao = async (motivo: MotivoRecepcao, ficha: DadosFicha): Promise<RespostaConfirmacao> => {
         console.warn(`Totem: aguardando recepção (${motivo})`)
         try {
-            await registrarAtendimento(supabase, unidadeId, preferencial, ficha, false)
+            await registrarAtendimento(supabase, unidadeId, preferencial, ficha, false, motivo)
             return { situacao: "aguardar_recepcao", primeiroNome: primeiroNome(ficha.nome) ?? nome, motivo }
         } catch (error) {
             console.error("Totem: erro ao registrar para a recepção:", error)
@@ -498,16 +532,42 @@ export async function confirmarTotem(
         if (!tipoExame) return aguardarRecepcao("tipo_exame_desconhecido", fichaBasica)
         if (!codigoEmpresa || !codigoFuncionario) return aguardarRecepcao("sem_ficha", fichaBasica)
 
-        let sequencialNovo: string
+        let pedido: { sequencial: string; exames: string[] }
         try {
-            sequencialNovo = await soc.incluirPedidoExame({ codigoEmpresa, codigoFuncionario, tipoExame })
+            pedido = await soc.incluirPedidoExame({ codigoEmpresa, codigoFuncionario, tipoExame })
         } catch (error) {
             console.error("Totem: erro ao criar a ficha no SOC:", error)
             return aguardarRecepcao("falha_pedido_exame", fichaBasica)
         }
 
-        analise = await importarEAnalisar(sequencialNovo, true)
-        if (!analise) return aguardarRecepcao("falha_soc", { ...fichaBasica, sequencial: sequencialNovo })
+        // A importação por sequencial (workflow da recepção) não acha a ficha recém-criada,
+        // que ainda não tem data de resultado nos exames: a ficha é montada com o cadastro
+        // do SOC por CPF (setor, cargo, nascimento) e os exames enviados no pedido.
+        let dados: DadosFicha = { ...fichaBasica, sequencial: pedido.sequencial }
+        if (soc.cadastroPorCpf) {
+            try {
+                const cadastro = (await soc.cadastroPorCpf(cpf))
+                    .find((f) => texto(f.codigo) === codigoFuncionario && texto(f.codigo_empresa) === codigoEmpresa)
+                if (cadastro) {
+                    dados = {
+                        ...dados,
+                        nascimento: dataIso(cadastro.data_nascimento) ?? dados.nascimento,
+                        cargo: texto(cadastro.cargo) || dados.cargo,
+                        setor: texto(cadastro.setor) || dados.setor,
+                        razaoSocial: texto(cadastro.nome_empresa) || dados.razaoSocial,
+                    }
+                }
+            } catch (error) {
+                console.error("Totem: erro no cadastro por CPF da ficha nova:", error)
+            }
+        }
+        const examesPedido = pedido.exames.map((nome) => ({ exame: texto(nome).replace(/\.$/, "").trim(), data: null }))
+        try {
+            analise = await escolherSalas(supabase, unidadeId, dados, examesPedido)
+        } catch (error) {
+            console.error("Totem: erro ao escolher as salas:", error)
+            return aguardarRecepcao("falha_sistema", dados)
+        }
     }
 
     if (!analise) return aguardarRecepcao("sem_ficha", fichaDaAgenda(cpf, agendado))

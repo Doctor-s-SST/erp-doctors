@@ -62,7 +62,8 @@ function servicosSoc(unidadeId: string): ServicosSoc {
                 });
                 const sequencial = String(r.sequencial_ficha ?? "").trim();
                 if (r.ok !== true || !sequencial) throw new Error(String(r.erro ?? "SOC não devolveu o sequencial"));
-                return sequencial;
+                const exames = (Array.isArray(r.exames) ? r.exames : []).map(String).filter(Boolean);
+                return { sequencial, exames };
             }
             : null,
     };
