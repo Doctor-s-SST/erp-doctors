@@ -31,10 +31,14 @@ export interface Agendamento {
 
 export type SituacaoAgendado = "chegou" | "atrasado" | "aguardando" | "sem_horario" | "cancelado"
 
-/** TIPOCOMPROMISSO do SOC. Acima de 900: ficha personalizada. */
+/**
+ * TIPOCOMPROMISSO do SOC. Acima de 900: ficha personalizada.
+ * A documentação do Exporta Dados "Listagem de funcionários com atendimento em
+ * uma agenda" traz 1 e 2 trocados; na prática 1 é Admissional e 2 é Periódico.
+ */
 const TIPO_COMPROMISSO: Record<number, string> = {
-    1: "Periódico",
-    2: "Admissional",
+    1: "Admissional",
+    2: "Periódico",
     3: "Retorno ao Trabalho",
     4: "Mudança de Função",
     5: "Demissional",

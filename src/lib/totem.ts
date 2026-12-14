@@ -166,13 +166,13 @@ function nomeProprio(nome: unknown): string {
 
 /**
  * Tipo de exame do Pedido de Exames (incluirPedidoExame) a partir do
- * TIPOCOMPROMISSO da agenda. Os códigos não batem: no compromisso 1 é Periódico e
- * 2 é Admissional; no pedido, 1 é Admissional e 2 é Periódico. null = sem
- * equivalente (vai para a recepção).
+ * TIPOCOMPROMISSO da agenda. Os códigos são os mesmos (a documentação do Exporta
+ * Dados da agenda traz 1 e 2 trocados; na prática 1 é Admissional e 2 é
+ * Periódico). null = sem equivalente (vai para a recepção).
  */
 const TIPO_EXAME_POR_COMPROMISSO: Record<number, number> = {
-    1: 2, // Periódico
-    2: 1, // Admissional
+    1: 1, // Admissional
+    2: 2, // Periódico
     3: 3, // Retorno ao Trabalho
     4: 4, // Mudança de Função
     5: 5, // Demissional
@@ -192,7 +192,7 @@ export function tipoExameSoc(tipoCompromisso: unknown): number | null {
 
 /** Rótulo do tipo de compromisso para a ficha básica. */
 const ROTULO_COMPROMISSO: Record<number, string> = {
-    1: "Periódico", 2: "Admissional", 3: "Retorno ao Trabalho", 4: "Mudança de Função", 5: "Demissional",
+    1: "Admissional", 2: "Periódico", 3: "Retorno ao Trabalho", 4: "Mudança de Função", 5: "Demissional",
     10: "Consulta", 12: "Acidente", 13: "Licença Médica", 14: "Enfermagem", 20: "Terceiros",
 }
 
