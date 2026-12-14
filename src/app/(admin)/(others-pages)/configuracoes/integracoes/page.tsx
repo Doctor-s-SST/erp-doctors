@@ -51,7 +51,12 @@ const EXPORTA_DADOS_PADRAO = [
     {
         identificador: "convocacao_exames",
         nome: "Convocação de Exames",
-        uso: "Totem: exames do periódico, vencidos e a vencer até o mês seguinte.",
+        uso: "Totem: exames pendentes até o fim do mês da antecedência.",
+    },
+    {
+        identificador: "riscos_funcionario",
+        nome: "Riscos do Funcionário",
+        uso: "Totem: riscos do funcionário para saber se exige o formulário psicossocial.",
     },
 ];
 
@@ -76,6 +81,12 @@ const OUTROS_WEBSERVICES = [
         nome: "Resultado de Exames",
         descricao: "Totem: cria a ficha (incluirPedidoExame) do agendado sem ficha do dia.",
         placeholder: "endereço do WSDL do Resultado de Exames",
+    },
+    {
+        identificador: "aso",
+        nome: "ASO",
+        descricao: "Totem: marca \"Imprime os exames não pertencentes a esta ficha?\" no ASO da ficha criada (incluiDadosAso).",
+        placeholder: "endereço do WSDL do ASO",
     },
 ];
 

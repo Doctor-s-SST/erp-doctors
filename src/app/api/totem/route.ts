@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthSession } from "@/lib/api-auth";
 import { createClient } from "@/lib/server-supabase";
-import { confirmarTotem, consultarTotem, type FuncionarioSoc, type ServicosSoc } from "@/lib/totem";
+import { confirmarTotem, consultarRiscosPorCpf, consultarTotem, type FuncionarioSoc, type RiscoSoc, type ServicosSoc } from "@/lib/totem";
 
 /** Perfis que podem usar o autoatendimento (o mesmo do proxy de /totem). */
 const PERFIS_TOTEM = ["admin", "totem"];
@@ -66,7 +66,22 @@ function servicosSoc(unidadeId: string): ServicosSoc {
                 const falhasResultado = (Array.isArray(r.falhas_resultado) ? r.falhas_resultado : [])
                     .map((f: { exame?: unknown; erro?: unknown }) => ({ exame: String(f?.exame ?? ""), erro: String(f?.erro ?? "") }));
                 if (falhasResultado.length > 0) console.warn("Totem: data de resultado não gravada no SOC:", falhasResultado);
-                return { sequencial, exames, semMedico: r.sem_medico === true, falhasResultado };
+                const falhaAso = r.falha_aso ? String(r.falha_aso) : null;
+                if (falhaAso) console.warn("Totem: ASO não marcado no SOC:", falhaAso);
+                return { sequencial, exames, semMedico: r.sem_medico === true, falhasResultado, falhaAso };
+            }
+            : null,
+
+        riscos: urlTotem
+            ? async ({ codigoEmpresa, codigoFuncionario }) => {
+                const r = await chamarN8n(urlTotem, {
+                    acao: "riscos",
+                    unidade_id: unidadeId,
+                    codigo_empresa: codigoEmpresa,
+                    codigo_funcionario: codigoFuncionario,
+                });
+                if (r.ok !== true) throw new Error(String(r.erro ?? "Falha ao consultar os riscos"));
+                return (Array.isArray(r.riscos) ? r.riscos : []) as RiscoSoc[];
             }
             : null,
     };
@@ -75,8 +90,10 @@ function servicosSoc(unidadeId: string): ServicosSoc {
 /**
  * Autoatendimento do totem.
  * - acao "consultar": diz o que acontecerá com o CPF (não grava nada);
- * - acao "confirmar": cria o atendimento com o nome (ver src/lib/totem.ts).
- * A resposta nunca traz dados pessoais além do primeiro nome.
+ * - acao "confirmar": cria o atendimento com o nome (ver src/lib/totem.ts);
+ * - acao "riscos" (só admin): riscos do SOC de cada cadastro do CPF, para a
+ *   configuração do formulário psicossocial (Unidade > Totem).
+ * Consultar e confirmar nunca trazem dados pessoais além do primeiro nome.
  */
 export async function POST(req: NextRequest) {
     try {
@@ -97,7 +114,14 @@ export async function POST(req: NextRequest) {
             return NextResponse.json(await confirmarTotem(supabase, auth.unidadeId, cpf, preferencial === true, servicosSoc(auth.unidadeId)));
         }
 
-        return NextResponse.json({ error: "Ação inválida: use \"consultar\" ou \"confirmar\"." }, { status: 400 });
+        if (acao === "riscos") {
+            if (auth.profile?.role !== "admin") {
+                return NextResponse.json({ error: "Acesso negado: só o admin consulta os riscos." }, { status: 403 });
+            }
+            return NextResponse.json(await consultarRiscosPorCpf(cpf, servicosSoc(auth.unidadeId)));
+        }
+
+        return NextResponse.json({ error: "Ação inválida: use \"consultar\", \"confirmar\" ou \"riscos\"." }, { status: 400 });
     } catch (error) {
         console.error("Erro na rota do totem:", error);
         return NextResponse.json({ error: "Erro interno no servidor" }, { status: 500 });

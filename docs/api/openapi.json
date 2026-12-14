@@ -129,7 +129,7 @@
           "Recepção"
         ],
         "summary": "Autoatendimento do totem pelo CPF",
-        "description": "Perfis admin e totem. `consultar` diz o que acontecerá com o CPF sem gravar nada. `confirmar` cria o atendimento sempre com o nome (o painel chama pelo nome): agendado com ficha do dia, ou com ficha criada no SOC pelo totem, é encaminhado às especialidades (gerar_senha_novo, registrar_dados_ficha_novo e finalizar_recepcao_novo); os demais ficam registrados com o nome aguardando a recepção; sem dados, orienta ir ao balcão. A resposta traz só o primeiro nome. Ver docs/totem.md.",
+        "description": "Perfis admin e totem. `consultar` diz o que acontecerá com o CPF sem gravar nada. `confirmar` cria o atendimento sempre com o nome (o painel chama pelo nome): agendado com ficha do dia, ou com ficha criada no SOC pelo totem, é encaminhado às especialidades (gerar_senha_novo, registrar_dados_ficha_novo e finalizar_recepcao_novo); os demais ficam registrados com o nome aguardando a recepção; sem dados, orienta ir ao balcão. A resposta traz só o primeiro nome. `riscos` (só admin) devolve `{ situacao: \"ok\", funcionarios: [{ codigoEmpresa, nomeEmpresa, codigo, nome, situacao, riscos: [{ codigo, nome, origem, aplica_aso, aplica_pcmso, codigo_esocial }], erro }] }` (ou `situacao` `cpf_invalido` / `nao_configurado`), usado em Configurações > Unidade > Totem para conferir quais riscos exigem o formulário psicossocial. Ver docs/totem.md.",
         "security": [
           {
             "sessaoSupabase": []
@@ -150,7 +150,8 @@
                     "type": "string",
                     "enum": [
                       "consultar",
-                      "confirmar"
+                      "confirmar",
+                      "riscos"
                     ]
                   },
                   "cpf": {
@@ -200,7 +201,7 @@
             }
           },
           "403": {
-            "description": "Usuário inativo, sem unidade ou perfil sem acesso ao totem.",
+            "description": "Usuário inativo, sem unidade, perfil sem acesso ao totem ou `riscos` sem perfil admin.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1162,7 +1163,7 @@
           "Webhooks n8n (internos)"
         ],
         "summary": "Workflow totem_soc",
-        "description": "Ficha do dia (Exporta Dados Pedido de Exame), cadastro de funcionário por CPF (Exporta Dados) e criação de ficha (Exporta Dados Exames do Funcionário e, fora do admissional, Convocação de Exames + incluirPedidoExame + data de resultado por resultadoExamesPorFuncionarioFicha) para o totem.\n\nURL completa configurada no servidor do ERP em `N8N_WEBHOOK_TOTEM_URL`. Host do n8n não publicado nesta especificação.",
+        "description": "Ficha do dia (Exporta Dados Pedido de Exame), cadastro de funcionário por CPF (Exporta Dados) e criação de ficha (Exporta Dados Exames do Funcionário e, fora do admissional, Convocação de Exames + incluirPedidoExame + incluiDadosAso + data de resultado por resultadoExamesPorFuncionarioFicha) e riscos do funcionário (Exporta Dados Riscos do Funcionário) para o totem.\n\nURL completa configurada no servidor do ERP em `N8N_WEBHOOK_TOTEM_URL`. Host do n8n não publicado nesta especificação.",
         "servers": [
           {
             "url": "https://{hostWebhookN8n}",
@@ -1194,7 +1195,8 @@
                     "enum": [
                       "fichas_do_dia",
                       "cadastro_cpf",
-                      "incluir_pedido"
+                      "incluir_pedido",
+                      "riscos"
                     ]
                   },
                   "unidade_id": {
@@ -1207,11 +1209,11 @@
                   },
                   "codigo_empresa": {
                     "type": "string",
-                    "description": "Código SOC da empresa (fichas_do_dia e incluir_pedido)"
+                    "description": "Código SOC da empresa (fichas_do_dia, incluir_pedido e riscos)"
                   },
                   "codigo_funcionario": {
                     "type": "string",
-                    "description": "Código SOC do funcionário (fichas_do_dia e incluir_pedido)"
+                    "description": "Código SOC do funcionário (fichas_do_dia, incluir_pedido e riscos)"
                   },
                   "tipo_exame": {
                     "type": "integer",
@@ -1352,6 +1354,40 @@
                     "sem_medico": {
                       "type": "boolean",
                       "description": "incluir_pedido: ficha criada sem médico (código do médico vazio em Integrações)"
+                    },
+                    "riscos": {
+                      "type": "array",
+                      "description": "riscos: riscos aplicados ao funcionário (Exporta Dados Riscos do Funcionário)",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "codigo": {
+                            "type": "string"
+                          },
+                          "nome": {
+                            "type": "string"
+                          },
+                          "origem": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "aplica_aso": {
+                            "type": "boolean"
+                          },
+                          "aplica_pcmso": {
+                            "type": "boolean"
+                          },
+                          "codigo_esocial": {
+                            "type": "string",
+                            "nullable": true
+                          }
+                        }
+                      }
+                    },
+                    "falha_aso": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "incluir_pedido: erro no incluiDadosAso (imprime os exames não pertencentes, parecer APTO, médico emissor e responsável pela ficha); a ficha foi criada"
                     },
                     "aviso_convocacao": {
                       "type": "string",

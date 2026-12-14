@@ -56,7 +56,7 @@ const TEXTO_MOTIVO: Record<MotivoRecepcao, string> = {
  * ícone na Chamada de Senhas). A tela do totem não mostra.
  */
 export type AlertaTotem = {
-    tipo: "demissional" | "sem_medico" | "exames_fora_kanban" | "data_resultado"
+    tipo: "demissional" | "sem_medico" | "exames_fora_kanban" | "data_resultado" | "aso" | "formulario"
     texto: string
 }
 
@@ -105,6 +105,16 @@ export type FuncionarioSoc = {
     data_nascimento: string | null
 }
 
+/** Risco aplicado ao funcionário (Exporta Dados Riscos do Funcionário, via n8n). */
+export type RiscoSoc = {
+    codigo: string | null
+    nome: string | null
+    origem: string | null
+    aplica_aso: boolean
+    aplica_pcmso: boolean
+    codigo_esocial: string | null
+}
+
 /** Chamadas ao SOC/n8n, injetadas pela rota. */
 export type ServicosSoc = {
     importarFicha: (sequencial: string) => Promise<FichaSoc>
@@ -120,6 +130,8 @@ export type ServicosSoc = {
      * enviados; null = não configurado.
      */
     incluirPedidoExame: ((p: { codigoEmpresa: string; codigoFuncionario: string; tipoExame: number }) => Promise<PedidoCriado>) | null
+    /** Riscos do funcionário no SOC; null = não configurado. */
+    riscos: ((p: { codigoEmpresa: string; codigoFuncionario: string }) => Promise<RiscoSoc[]>) | null
 }
 
 /** Resultado do incluirPedidoExame (fluxo totem_soc). */
@@ -130,6 +142,8 @@ export type PedidoCriado = {
     semMedico: boolean
     /** Exames em que a data de resultado não foi gravada no SOC. */
     falhasResultado: { exame: string; erro: string }[]
+    /** Falha ao marcar no ASO a impressão dos exames não pertencentes à ficha. */
+    falhaAso: string | null
 }
 
 type DadosFicha = {
@@ -232,6 +246,86 @@ export function tipoExameSoc(tipoCompromisso: unknown): number | null {
 const ROTULO_COMPROMISSO: Record<number, string> = {
     1: "Admissional", 2: "Periódico", 3: "Retorno ao Trabalho", 4: "Mudança de Função", 5: "Demissional",
     10: "Consulta", 12: "Acidente", 13: "Licença Médica", 14: "Enfermagem", 20: "Terceiros",
+}
+
+// ---------------------------------------------------------------- riscos
+
+function semAcento(valor: unknown): string {
+    return String(valor ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim()
+}
+
+/**
+ * Riscos que exigem o formulário psicossocial: cada item da configuração
+ * (Unidade > Totem) é o código do risco, o código eSocial ou parte do nome, sem
+ * acento e sem diferenciar maiúsculas. Usado no servidor e na tela de configuração.
+ */
+export function riscosQueExigemFormulario(riscos: RiscoSoc[], configurados: string[]): RiscoSoc[] {
+    const itens = configurados.map(semAcento).filter(Boolean)
+    if (itens.length === 0) return []
+    return riscos.filter((r) => itens.some((item) =>
+        semAcento(r.codigo) === item || semAcento(r.codigo_esocial) === item || (!/^[\d.]+$/.test(item) && semAcento(r.nome).includes(item))
+    ))
+}
+
+/** Riscos configurados na unidade (vazio antes da migração ou sem configuração). */
+async function riscosConfigurados(supabase: SupabaseClient, unidadeId: string): Promise<string[]> {
+    // select("*"): funciona antes da migração da coluna.
+    const { data } = await supabase.from("unidades").select("*").eq("id", unidadeId).maybeSingle()
+    const lista = (data as { totem_riscos_formulario?: unknown } | null)?.totem_riscos_formulario
+    return Array.isArray(lista) ? lista.map(String).filter((t) => t.trim()) : []
+}
+
+/**
+ * Consulta os riscos do funcionário e, se algum exigir o formulário psicossocial,
+ * acrescenta o alerta "formulario" à ficha. Sem configuração, não consulta.
+ */
+async function comAlertaFormulario(supabase: SupabaseClient, unidadeId: string, ficha: DadosFicha, soc: ServicosSoc): Promise<DadosFicha> {
+    if (!soc.riscos || !ficha.codigoEmpresa || !ficha.codigoFuncionario) return ficha
+    try {
+        const configurados = await riscosConfigurados(supabase, unidadeId)
+        if (configurados.length === 0) return ficha
+        const exigem = riscosQueExigemFormulario(await soc.riscos({ codigoEmpresa: ficha.codigoEmpresa, codigoFuncionario: ficha.codigoFuncionario }), configurados)
+        if (exigem.length === 0) return ficha
+        const nomes = Array.from(new Set(exigem.map((r) => texto(r.nome) || texto(r.codigo))))
+        return { ...ficha, alertas: [...ficha.alertas, { tipo: "formulario", texto: `Formulário psicossocial: ${nomes.join(", ")}` }] }
+    } catch (error) {
+        console.error("Totem: erro ao consultar os riscos:", error)
+        return { ...ficha, alertas: [...ficha.alertas, { tipo: "formulario", texto: "Verificar formulário psicossocial: riscos do SOC não consultados" }] }
+    }
+}
+
+export type FuncionarioComRiscos = {
+    codigoEmpresa: string
+    nomeEmpresa: string
+    codigo: string
+    nome: string
+    situacao: string
+    riscos: RiscoSoc[]
+    erro: string | null
+}
+
+/**
+ * Tela de configuração: riscos de cada cadastro do CPF no SOC (a tela marca os
+ * que exigem o formulário com a lista que está sendo editada).
+ */
+export async function consultarRiscosPorCpf(
+    cpfInformado: unknown,
+    soc: ServicosSoc
+): Promise<{ situacao: "cpf_invalido" | "nao_configurado" } | { situacao: "ok"; funcionarios: FuncionarioComRiscos[] }> {
+    const cpf = normalizarCpf(cpfInformado)
+    if (!cpf) return { situacao: "cpf_invalido" }
+    if (!soc.cadastroPorCpf || !soc.riscos) return { situacao: "nao_configurado" }
+    const funcionarios: FuncionarioComRiscos[] = []
+    // Um por vez: o SOC não aceita chamadas em paralelo.
+    for (const f of await soc.cadastroPorCpf(cpf)) {
+        const base = { codigoEmpresa: texto(f.codigo_empresa), nomeEmpresa: texto(f.nome_empresa), codigo: texto(f.codigo), nome: nomeProprio(f.nome), situacao: texto(f.situacao) }
+        try {
+            funcionarios.push({ ...base, riscos: await soc.riscos({ codigoEmpresa: base.codigoEmpresa, codigoFuncionario: base.codigo }), erro: null })
+        } catch (error) {
+            funcionarios.push({ ...base, riscos: [], erro: error instanceof Error ? error.message : "Falha ao consultar os riscos" })
+        }
+    }
+    return { situacao: "ok", funcionarios }
 }
 
 // ---------------------------------------------------------------- consulta
@@ -517,6 +611,7 @@ export async function confirmarTotem(
     const aguardarRecepcao = async (motivo: MotivoRecepcao, ficha: DadosFicha): Promise<RespostaConfirmacao> => {
         console.warn(`Totem: aguardando recepção (${motivo})`)
         try {
+            ficha = await comAlertaFormulario(supabase, unidadeId, ficha, soc)
             await registrarAtendimento(supabase, unidadeId, preferencial, ficha, false, motivo)
             return { situacao: "aguardar_recepcao", primeiroNome: primeiroNome(ficha.nome) ?? nome, motivo }
         } catch (error) {
@@ -606,6 +701,9 @@ export async function confirmarTotem(
         if (pedido.falhasResultado.length > 0) {
             alertasPedido.push({ tipo: "data_resultado", texto: `Data de resultado não gravada no SOC: ${pedido.falhasResultado.map((f) => f.exame).join(", ")}` })
         }
+        if (pedido.falhaAso) {
+            alertasPedido.push({ tipo: "aso", texto: "Marcar no ASO do SOC: \"Imprime os exames não pertencentes a esta ficha?\"" })
+        }
         let dados: DadosFicha = { ...fichaBasica, sequencial: pedido.sequencial, alertas: [...fichaBasica.alertas, ...alertasPedido] }
         if (soc.cadastroPorCpf) {
             try {
@@ -637,8 +735,9 @@ export async function confirmarTotem(
     if (!analise.ok) return aguardarRecepcao(analise.motivo, analise.ficha ?? fichaDaAgenda(cpf, agendado))
 
     try {
-        await registrarAtendimento(supabase, unidadeId, preferencial, analise.ficha, true)
-        return { situacao: "encaminhado", primeiroNome: primeiroNome(analise.ficha.nome) ?? nome, salas: analise.ficha.especialidades.map((e) => e.nome) }
+        const ficha = await comAlertaFormulario(supabase, unidadeId, analise.ficha, soc)
+        await registrarAtendimento(supabase, unidadeId, preferencial, ficha, true)
+        return { situacao: "encaminhado", primeiroNome: primeiroNome(ficha.nome) ?? nome, salas: ficha.especialidades.map((e) => e.nome) }
     } catch (error) {
         console.error("Totem: erro ao registrar o atendimento:", error)
         return balcao("falha_sistema")

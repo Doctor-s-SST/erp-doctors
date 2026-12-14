@@ -18,18 +18,20 @@ import {
     Save,
     ShieldCheck,
     ImageIcon,
+    Search,
     MonitorSmartphone,
     Plus,
     X,
 } from "lucide-react";
 
 import { toast } from "sonner";
+import { riscosQueExigemFormulario, type FuncionarioComRiscos } from "@/lib/totem";
 import type { UnidadeConfiguracao } from "../types";
 import { formatarCEP, formatarCNPJ, somenteNumeros, validarArquivoLogo } from "./utils";
 import { mensagemErroConfiguracao } from "../utils";
 
 type Aba = "empresa" | "atendimento" | "totem";
-type ListaExamesTotem = "totem_exames_padrao" | "totem_exames_sem_data_resultado";
+type ListaExamesTotem = "totem_exames_padrao" | "totem_exames_sem_data_resultado" | "totem_riscos_formulario";
 
 export default function UnidadeConfigPage() {
     const [loading, setLoading] = useState(true);
@@ -59,7 +61,13 @@ export default function UnidadeConfigPage() {
     const [novoExame, setNovoExame] = useState<Record<ListaExamesTotem, string>>({
         totem_exames_padrao: "",
         totem_exames_sem_data_resultado: "",
+        totem_riscos_formulario: "",
     });
+
+    // Consulta dos riscos de um CPF no SOC (só para conferir a configuração).
+    const [cpfRiscos, setCpfRiscos] = useState("");
+    const [consultandoRiscos, setConsultandoRiscos] = useState(false);
+    const [funcionariosRiscos, setFuncionariosRiscos] = useState<FuncionarioComRiscos[] | null>(null);
 
     const [form, setForm] = useState({
         nome: "",
@@ -89,6 +97,7 @@ export default function UnidadeConfigPage() {
         totem_exames_padrao: ["clínico"] as string[],
         totem_gravar_data_resultado: true,
         totem_exames_sem_data_resultado: [] as string[],
+        totem_riscos_formulario: [] as string[],
     });
 
     // =========================================
@@ -155,6 +164,7 @@ export default function UnidadeConfigPage() {
                 totem_exames_padrao: Array.isArray(unidadeData.totem_exames_padrao) ? unidadeData.totem_exames_padrao : ["clínico"],
                 totem_gravar_data_resultado: unidadeData.totem_gravar_data_resultado ?? true,
                 totem_exames_sem_data_resultado: Array.isArray(unidadeData.totem_exames_sem_data_resultado) ? unidadeData.totem_exames_sem_data_resultado : [],
+                totem_riscos_formulario: Array.isArray(unidadeData.totem_riscos_formulario) ? unidadeData.totem_riscos_formulario : [],
             });
         } catch (error: unknown) {
             toast.error(mensagemErroConfiguracao(error));
@@ -346,6 +356,7 @@ export default function UnidadeConfigPage() {
                     totem_exames_padrao: form.totem_exames_padrao,
                     totem_gravar_data_resultado: form.totem_gravar_data_resultado,
                     totem_exames_sem_data_resultado: form.totem_exames_sem_data_resultado,
+                    totem_riscos_formulario: form.totem_riscos_formulario,
                 })
                 .eq("id", unidade.id);
 
@@ -371,11 +382,37 @@ export default function UnidadeConfigPage() {
     };
 
     /** Lista de exames do totem (código SOC ou parte do nome) com Adicionar e remover. */
-    const listaExames = (lista: ListaExamesTotem, vazio: string, desabilitada = false) => (
+    const consultarRiscos = async () => {
+        const cpf = somenteNumeros(cpfRiscos);
+        if (cpf.length !== 11) {
+            toast.error("Informe um CPF com 11 dígitos.");
+            return;
+        }
+        try {
+            setConsultandoRiscos(true);
+            setFuncionariosRiscos(null);
+            const resposta = await fetch("/api/totem", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ acao: "riscos", cpf }),
+            });
+            const corpo = await resposta.json().catch(() => ({}));
+            if (!resposta.ok) throw new Error(corpo.error || `Erro ${resposta.status}`);
+            if (corpo.situacao === "cpf_invalido") throw new Error("CPF inválido.");
+            if (corpo.situacao === "nao_configurado") throw new Error("Integração do totem com o SOC não configurada no servidor.");
+            setFuncionariosRiscos(corpo.funcionarios || []);
+        } catch (error: unknown) {
+            toast.error(mensagemErroConfiguracao(error));
+        } finally {
+            setConsultandoRiscos(false);
+        }
+    };
+
+    const listaExames = (lista: ListaExamesTotem, vazio: string, desabilitada = false, placeholder = "Código SOC ou parte do nome (ex.: clínico)") => (
         <div className={`space-y-2 ${desabilitada ? "opacity-50" : ""}`}>
             <div className="flex gap-2">
                 <Input
-                    placeholder="Código SOC ou parte do nome (ex.: clínico)"
+                    placeholder={placeholder}
                     value={novoExame[lista]}
                     disabled={desabilitada}
                     onChange={(e) => setNovoExame({ ...novoExame, [lista]: e.target.value })}
@@ -1173,6 +1210,102 @@ export default function UnidadeConfigPage() {
                                     Exames sem data de resultado
                                 </label>
                                 {listaExames("totem_exames_sem_data_resultado", "Todos os exames recebem a data.", !form.totem_gravar_data_resultado)}
+                            </div>
+
+                            <div className="space-y-3 border-t border-gray-200 pt-6 dark:border-gray-800">
+                                <div className="lg:max-w-xl">
+                                    <h3 className="text-[10px] font-black uppercase text-slate-500">Formulário psicossocial</h3>
+                                    <p className="text-[11px] text-slate-500">
+                                        Riscos do SOC (Exporta Dados Riscos do Funcionário) que exigem o formulário. Quando o funcionário tem algum deles, o atendimento criado pelo totem mostra o alerta na Chamada de Senhas. Vazio = o totem não consulta os riscos.
+                                    </p>
+                                </div>
+                                <div className="lg:max-w-xl">
+                                    {listaExames("totem_riscos_formulario", "Nenhum risco configurado.", false, "Código do risco, código eSocial ou parte do nome")}
+                                </div>
+
+                                <div className="space-y-2 rounded-xl border border-gray-200 p-3 dark:border-gray-800">
+                                    <label className="text-[10px] font-black uppercase text-slate-500">
+                                        Conferir os riscos de um funcionário
+                                    </label>
+                                    <div className="flex gap-2 lg:max-w-xl">
+                                        <Input
+                                            placeholder="CPF do funcionário"
+                                            inputMode="numeric"
+                                            value={cpfRiscos}
+                                            onChange={(e) => setCpfRiscos(e.target.value)}
+                                            onKeyDown={(e) => {
+                                                if (e.key === "Enter") {
+                                                    e.preventDefault();
+                                                    void consultarRiscos();
+                                                }
+                                            }}
+                                            className="h-12"
+                                        />
+                                        <Button type="button" variant="outline" disabled={consultandoRiscos} onClick={() => void consultarRiscos()} className="h-12">
+                                            {consultandoRiscos ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4 mr-1" />}
+                                            Consultar
+                                        </Button>
+                                    </div>
+                                    <p className="text-[10px] text-slate-400">
+                                        Consulta o SOC (cadastro por CPF e riscos). A marcação usa a lista acima, mesmo antes de salvar.
+                                    </p>
+
+                                    {funcionariosRiscos && funcionariosRiscos.length === 0 && (
+                                        <p className="text-[11px] text-slate-500">CPF não encontrado no SOC.</p>
+                                    )}
+                                    {funcionariosRiscos?.map((f) => {
+                                        const exigem = riscosQueExigemFormulario(f.riscos, form.totem_riscos_formulario);
+                                        const codigosExigem = new Set(exigem.map((r) => `${r.codigo}|${r.nome}`));
+                                        return (
+                                            <div key={`${f.codigoEmpresa}-${f.codigo}`} className="space-y-2 border-t border-gray-100 pt-3 dark:border-gray-800">
+                                                <div className="flex flex-wrap items-center gap-2">
+                                                    <span className="text-xs font-bold text-slate-700 dark:text-slate-200">{f.nome}</span>
+                                                    <span className="text-[11px] text-slate-500">{f.nomeEmpresa} · cód. {f.codigo}{f.situacao ? ` · ${f.situacao}` : ""}</span>
+                                                    {!f.erro && (
+                                                        <span className={`rounded-md px-2 py-0.5 text-[10px] font-black uppercase ${exigem.length > 0 ? "bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300" : "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300"}`}>
+                                                            {exigem.length > 0 ? "Exige formulário" : "Não exige formulário"}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                {f.erro ? (
+                                                    <p className="text-[11px] text-red-500">{f.erro}</p>
+                                                ) : f.riscos.length === 0 ? (
+                                                    <p className="text-[11px] text-slate-500">Sem riscos no SOC (empresas com GHE: o funcionário precisa estar em um grupo).</p>
+                                                ) : (
+                                                    <div className="overflow-x-auto">
+                                                        <table className="w-full text-left text-[11px]">
+                                                            <thead className="text-[10px] uppercase text-slate-400">
+                                                                <tr>
+                                                                    <th className="py-1 pr-3">Risco</th>
+                                                                    <th className="py-1 pr-3">Código</th>
+                                                                    <th className="py-1 pr-3">eSocial</th>
+                                                                    <th className="py-1 pr-3">Origem</th>
+                                                                    <th className="py-1 pr-3">No ASO</th>
+                                                                    <th className="py-1">Formulário</th>
+                                                                </tr>
+                                                            </thead>
+                                                            <tbody>
+                                                                {f.riscos.map((r) => {
+                                                                    const exige = codigosExigem.has(`${r.codigo}|${r.nome}`);
+                                                                    return (
+                                                                        <tr key={`${r.codigo}-${r.nome}`} className={`border-t border-gray-100 dark:border-gray-800 ${exige ? "bg-amber-50 dark:bg-amber-500/10" : ""}`}>
+                                                                            <td className="py-1 pr-3 font-bold text-slate-700 dark:text-slate-200">{r.nome}</td>
+                                                                            <td className="py-1 pr-3 text-slate-500">{r.codigo}</td>
+                                                                            <td className="py-1 pr-3 text-slate-500">{r.codigo_esocial || "—"}</td>
+                                                                            <td className="py-1 pr-3 text-slate-500">{r.origem || "—"}</td>
+                                                                            <td className="py-1 pr-3 text-slate-500">{r.aplica_aso ? "Sim" : "Não"}</td>
+                                                                            <td className="py-1 font-bold">{exige ? <span className="text-amber-600">Exige</span> : <span className="text-slate-400">—</span>}</td>
+                                                                        </tr>
+                                                                    );
+                                                                })}
+                                                            </tbody>
+                                                        </table>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        );
+                                    })}
+                                </div>
                             </div>
                         </div>
                         )}
