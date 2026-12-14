@@ -3,7 +3,7 @@
   "nodes": [
     {
       "parameters": {
-        "content": "## Totem: SOC (ficha do dia, cadastro por CPF e pedido de exame)\n\nChamado só pelo servidor do ERP (rota `/api/totem`, variável `N8N_WEBHOOK_TOTEM_URL`), com o cabeçalho `x-api-key`.\n\nAções (campo `acao` do corpo):\n- **fichas_do_dia** `{ unidade_id, codigo_empresa, codigo_funcionario }` → Exporta Dados `pedido_exame` (o mesmo da sincronização de agendamentos) com a data de hoje → `{ ok, sequenciais: [...] }`.\n- **cadastro_cpf** `{ unidade_id, cpf }` → Exporta Dados `cadastro_funcionario_cpf` → `{ ok, funcionarios: [...] }` (sem endereço, e-mail ou telefone).\n- **incluir_pedido** `{ unidade_id, codigo_empresa, codigo_funcionario, tipo_exame }` → 1) exames do pedido: no **periódico**, Exporta Dados `convocacao_exames` (Convocação de Exames: vencidos e a vencer até o mês seguinte, para igualar os vencimentos); nos outros tipos, Exporta Dados `exames_funcionario` (exames marcados para o tipo); 2) web service Resultado de Exames, `incluirPedidoExame`, com esses exames; 3) `resultadoExamesPorFuncionarioFicha`, um exame por vez, com a data de resultado de hoje (como no ASO Rápido) → `{ ok, sequencial_ficha, exames, resultados_gravados, falhas_resultado, periodo_convocacao }`.\n\nConfiguração no banco: **Configurações > Integrações** (empresa principal, responsável, usuário, username e chave do WS-Security, URL do Exporta Dados, URL do WSDL \"Resultado de Exames\", código do médico da ficha e os Exporta Dados \"Pedido de Exame\", \"Cadastro de funcionário por CPF\", \"Exames do Funcionário\" e \"Convocação de Exames\").\n\nCada chamada passa por **Prepara segurança → Crypto (SHA1) → Monta SOAP → HTTP**, como no fluxo de agendamentos, uma depois da outra. O SOC não aceita requisições em paralelo: evite vários totens confirmando no mesmo segundo.\n\n**Antes de ativar:** escolha a credencial **Header Auth** no Webhook (nome `x-api-key`, valor = `N8N_API_KEY` do ERP) e a credencial do Supabase (service_role) nos dois nodes do Supabase.",
+        "content": "## Totem: SOC (ficha do dia, cadastro por CPF e pedido de exame)\n\nChamado só pelo servidor do ERP (rota `/api/totem`, variável `N8N_WEBHOOK_TOTEM_URL`), com o cabeçalho `x-api-key`.\n\nAções (campo `acao` do corpo):\n- **fichas_do_dia** `{ unidade_id, codigo_empresa, codigo_funcionario }` → Exporta Dados `pedido_exame` (o mesmo da sincronização de agendamentos) com a data de hoje → `{ ok, sequenciais: [...] }`.\n- **cadastro_cpf** `{ unidade_id, cpf }` → Exporta Dados `cadastro_funcionario_cpf` → `{ ok, funcionarios: [...] }` (sem endereço, e-mail ou telefone).\n- **incluir_pedido** `{ unidade_id, codigo_empresa, codigo_funcionario, tipo_exame }` → 1) Exporta Dados `exames_funcionario` (todos os exames do funcionário pelos riscos, marcados para o tipo); fora do admissional, 1b) Exporta Dados `convocacao_exames` (pendentes até o fim do mês atual + antecedência) e filtro: entram os nunca feitos, os vencidos ou a vencer na antecedência, os pendentes na convocação e os exames padrão (Configurações > Unidade > Totem: `totem_meses_antecedencia`, `totem_exames_padrao`); 2) web service Resultado de Exames, `incluirPedidoExame`, com esses exames; 3) `resultadoExamesPorFuncionarioFicha`, um exame por vez, com a data de resultado de hoje (como no ASO Rápido) → `{ ok, sequencial_ficha, exames, resultados_gravados, falhas_resultado, exames_vigentes, periodo_convocacao, aviso_convocacao }`.\n\nConfiguração no banco: **Configurações > Unidade > Totem** (antecedência e exames padrão, tabela `unidades`) e **Configurações > Integrações** (empresa principal, responsável, usuário, username e chave do WS-Security, URL do Exporta Dados, URL do WSDL \"Resultado de Exames\", código do médico da ficha e os Exporta Dados \"Pedido de Exame\", \"Cadastro de funcionário por CPF\", \"Exames do Funcionário\" e \"Convocação de Exames\").\n\nCada chamada passa por **Prepara segurança → Crypto (SHA1) → Monta SOAP → HTTP**, como no fluxo de agendamentos, uma depois da outra. O SOC não aceita requisições em paralelo: evite vários totens confirmando no mesmo segundo.\n\n**Antes de ativar:** escolha a credencial **Header Auth** no Webhook (nome `x-api-key`, valor = `N8N_API_KEY` do ERP) e a credencial do Supabase (service_role) nos três nodes do Supabase.",
         "height": 560,
         "width": 660
       },
@@ -86,7 +86,26 @@
     },
     {
       "parameters": {
-        "jsCode": "// Junta o pedido com a configuração da unidade (Integrações).\n// Primeira chamada de toda ação é um Exporta Dados:\n//   fichas_do_dia -> pedido_exame; cadastro_cpf -> cadastro_funcionario_cpf;\n//   incluir_pedido -> convocacao_exames no periódico, exames_funcionario nos\n//   outros tipos (depois vem o incluirPedidoExame).\nconst pedido = $('Valida pedido').first().json;\nconst config = $('Integração SOC').all().map((i) => i.json).find((c) => c && c.unidade_id === pedido.unidade_id) || {};\nconst PERIODICO = 2;\nconst identificadorEd = pedido.acao === 'incluir_pedido'\n    ? (Number(pedido.tipo_exame) === PERIODICO ? 'convocacao_exames' : 'exames_funcionario')\n    : { fichas_do_dia: 'pedido_exame', cadastro_cpf: 'cadastro_funcionario_cpf' }[pedido.acao];\nconst ed = $('Exporta Dados').all().map((i) => i.json)\n    .find((e) => e && e.unidade_id === pedido.unidade_id && e.identificador === identificadorEd && e.ativo !== false) || {};\n\nreturn [{ json: {\n    ...pedido,\n    identificador_ed: identificadorEd,\n    empresa_principal: config.empresa_principal ?? null,\n    codigo_responsavel: config.codigo_responsavel ?? null,\n    codigo_usuario: config.codigo_usuario ?? null,\n    codigo_medico: config.codigo_medico_ficha ?? null,\n    ws_username: config.ws_username ?? null,\n    ws_senha: config.ws_senha ?? null,\n    ws_security: config.ws_security,\n    ws_url: config.ws_url ?? '',\n    // incluirPedidoExame: endereço do WSDL sem \"?wsdl\".\n    ws_url_pedido: String((config.ws_urls || {}).resultado_exames ?? '').trim().replace(/\\?wsdl$/i, ''),\n    ed_codigo: ed.codigo ?? null,\n    ed_chave: ed.chave ?? null,\n} }];"
+        "operation": "getAll",
+        "tableId": "unidades",
+        "returnAll": true,
+        "filterType": "string",
+        "filterString": "=id=eq.{{ $('Valida pedido').first().json.unidade_id }}"
+      },
+      "id": "9e1566e3-62ad-4ab9-bd5c-1c94d647c2c1",
+      "name": "Unidade",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        770,
+        380
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Junta o pedido com a configuração da unidade (Integrações e Unidade > Totem).\n// Primeira chamada de toda ação é um Exporta Dados:\n//   fichas_do_dia -> pedido_exame; cadastro_cpf -> cadastro_funcionario_cpf;\n//   incluir_pedido -> exames_funcionario (depois, fora do admissional, a\n//   convocacao_exames; por fim o incluirPedidoExame).\nconst pedido = $('Valida pedido').first().json;\nconst config = $('Integração SOC').all().map((i) => i.json).find((c) => c && c.unidade_id === pedido.unidade_id) || {};\nconst unidade = $('Unidade').all().map((i) => i.json).find((u) => u && u.id === pedido.unidade_id) || {};\nconst eds = $('Exporta Dados').all().map((i) => i.json)\n    .filter((e) => e && e.unidade_id === pedido.unidade_id && e.ativo !== false);\nconst identificadorEd = { fichas_do_dia: 'pedido_exame', cadastro_cpf: 'cadastro_funcionario_cpf', incluir_pedido: 'exames_funcionario' }[pedido.acao];\nconst ed = eds.find((e) => e.identificador === identificadorEd) || {};\nconst convocacao = eds.find((e) => e.identificador === 'convocacao_exames') || {};\nconst meses = Number(unidade.totem_meses_antecedencia);\n\nreturn [{ json: {\n    ...pedido,\n    identificador_ed: identificadorEd,\n    empresa_principal: config.empresa_principal ?? null,\n    codigo_responsavel: config.codigo_responsavel ?? null,\n    codigo_usuario: config.codigo_usuario ?? null,\n    codigo_medico: config.codigo_medico_ficha ?? null,\n    ws_username: config.ws_username ?? null,\n    ws_senha: config.ws_senha ?? null,\n    ws_security: config.ws_security,\n    ws_url: config.ws_url ?? '',\n    // incluirPedidoExame: endereço do WSDL sem \"?wsdl\".\n    ws_url_pedido: String((config.ws_urls || {}).resultado_exames ?? '').trim().replace(/\\?wsdl$/i, ''),\n    ed_codigo: ed.codigo ?? null,\n    ed_chave: ed.chave ?? null,\n    ed_codigo_convocacao: convocacao.codigo ?? null,\n    ed_chave_convocacao: convocacao.chave ?? null,\n    // Unidade > Totem (padrão: 1 mês e o clínico).\n    meses_antecedencia: Number.isInteger(meses) && meses >= 0 && meses <= 24 ? meses : 1,\n    exames_padrao: Array.isArray(unidade.totem_exames_padrao) ? unidade.totem_exames_padrao.map(String).filter((t) => t.trim()) : ['clínico'],\n} }];"
       },
       "id": "7891c7a7-e756-4891-bc5f-d527c4deefa6",
       "name": "Monta chamada",
@@ -128,7 +147,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Envelope SOAP do Exporta Dados com WS-Security. Segredos não seguem adiante.\n// \"empresa\" do ED Exames do Funcionário e do Pedido de Exame: código da empresa\n// cliente (como na sincronização de agendamentos). Troque para 'principal' se o\n// SOC não devolver os exames.\nconst EMPRESA_EXAMES = 'cliente';\n\n// Convocação de Exames (periódico): exames vencidos e os que vencem até\n// MESES_ANTECEDENCIA meses à frente (1 = até o fim do mês que vem), para igualar\n// os vencimentos. selecao 1 = não realizados do período + atrasados.\nconst MESES_ANTECEDENCIA = 1;\n\nconst FUSO = 'America/Sao_Paulo';\nconst escaparXml = (t) => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst hojeBr = () => new Intl.DateTimeFormat('pt-BR', { timeZone: FUSO, day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date());\nconst tagSe = (nome, valor) => (valor === null || valor === undefined || String(valor).trim() === '') ? '' : `<${nome}>${escaparXml(String(valor).trim())}</${nome}>`;\nconst cabecalhoWsSecurity = (meta, passwordDigest, nonce, tokenCreated, timestampCreated, expires, wsId) => meta.ws_security === false\n    ? '<soapenv:Header/>'\n    : '<soapenv:Header>'\n        + '<wsse:Security soapenv:mustUnderstand=\"1\" xmlns:wsse=\"http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd\" xmlns:wsu=\"http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-utility-1.0.xsd\">'\n        + `<wsu:Timestamp wsu:Id=\"TS-${wsId}\"><wsu:Created>${timestampCreated}</wsu:Created><wsu:Expires>${expires}</wsu:Expires></wsu:Timestamp>`\n        + `<wsse:UsernameToken wsu:Id=\"UsernameToken-${wsId}\">`\n        + `<wsse:Username>${escaparXml(String(meta.ws_username ?? '').trim())}</wsse:Username>`\n        + `<wsse:Password Type=\"http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-username-token-profile-1.0#PasswordDigest\">${passwordDigest}</wsse:Password>`\n        + `<wsse:Nonce EncodingType=\"http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-soap-message-security-1.0#Base64Binary\">${nonce}</wsse:Nonce>`\n        + `<wsu:Created>${tokenCreated}</wsu:Created>`\n        + '</wsse:UsernameToken></wsse:Security></soapenv:Header>';\nconst NOMES_ED = {\"pedido_exame\": \"Pedido de Exame\", \"cadastro_funcionario_cpf\": \"Cadastro de funcionário por CPF\", \"exames_funcionario\": \"Exames do Funcionário\", \"convocacao_exames\": \"Convocação de Exames\"};\n\nconst { ws_senha, ed_chave, nonce, tokenCreated, timestampCreated, expires, wsId, data: passwordDigest, ...meta } = $input.first().json;\n\nlet erro_config = meta.erro_entrada || null;\nif (!erro_config) {\n    if (!meta.empresa_principal) erro_config = 'Empresa principal não informada em Integrações';\n    else if (!meta.ws_url) erro_config = 'URL do web service Exporta Dados não informada em Integrações';\n    else if (!meta.ed_codigo || !ed_chave) erro_config = `Exporta Dados \"${NOMES_ED[meta.identificador_ed] ?? meta.identificador_ed}\" sem código ou chave em Integrações`;\n    else if (meta.ws_security !== false && (!meta.ws_username || !ws_senha)) erro_config = 'Informe o username e a chave de acesso em Integrações';\n}\n\n// Só os parâmetros de cada ED (no Pedido de Exame, outros parâmetros, mesmo vazios, fazem o SOC não devolver nada).\nlet especificos;\nif (meta.acao === 'cadastro_cpf') especificos = { empresa: String(meta.empresa_principal ?? ''), cpf: meta.cpf };\nelse if (meta.acao === 'fichas_do_dia') especificos = { empresa: meta.codigo_empresa, funcionarioInicio: meta.codigo_funcionario, funcionarioFim: meta.codigo_funcionario, paramData: '1', dataInicio: hojeBr(), dataFim: hojeBr() };\nelse if (meta.identificador_ed === 'convocacao_exames') {\n    const [ano, mes] = new Intl.DateTimeFormat('en-CA', { timeZone: FUSO, year: 'numeric', month: '2-digit' }).format(new Date()).split('-').map(Number);\n    const alvo = new Date(Date.UTC(ano, mes - 1 + MESES_ANTECEDENCIA, 1));\n    especificos = {\n        empresa: String(meta.empresa_principal ?? ''),\n        empresaTrabalho: meta.codigo_empresa,\n        funcionarios: meta.codigo_funcionario,\n        periodo: `${String(alvo.getUTCMonth() + 1).padStart(2, '0')}/${alvo.getUTCFullYear()}`,\n        convocarClinico: '0',\n        nuncaRealizados: '0',\n        periodicosNuncaRealizados: '1',\n        selecao: '1',\n        examesPendentes: '0',\n        convocaPendentesPCMSO: '0',\n    };\n}\nelse especificos = { empresa: EMPRESA_EXAMES === 'principal' ? String(meta.empresa_principal ?? '') : meta.codigo_empresa, funcionario: meta.codigo_funcionario };\n\nconst parametros = JSON.stringify({\n    empresa: especificos.empresa,\n    codigo: String(meta.ed_codigo ?? '').trim(),\n    chave: String(ed_chave ?? '').trim(),\n    tipoSaida: 'json',\n    ...especificos,\n});\n\nconst soapXml = '<soapenv:Envelope xmlns:soapenv=\"http://schemas.xmlsoap.org/soap/envelope/\" xmlns:ser=\"http://services.soc.age.com/\">'\n    + cabecalhoWsSecurity(meta, passwordDigest, nonce, tokenCreated, timestampCreated, expires, wsId)\n    + `<soapenv:Body><ser:exportaDadosWs><arg0><parametros>${escaparXml(parametros)}</parametros></arg0></ser:exportaDadosWs></soapenv:Body></soapenv:Envelope>`;\n\nreturn [{ json: {\n    acao: meta.acao,\n    identificador_ed: meta.identificador_ed,\n    periodo: especificos.periodo ?? null,\n    codigo_funcionario: meta.codigo_funcionario,\n    tipo_exame: meta.tipo_exame,\n    erro_config,\n    // Com erro, a URL vazia faz o HTTP falhar e a leitura devolve o motivo.\n    ws_url: erro_config ? '' : String(meta.ws_url).trim(),\n    soapXml,\n} }];"
+        "jsCode": "// Envelope SOAP do Exporta Dados com WS-Security. Segredos não seguem adiante.\n// \"empresa\" do ED Exames do Funcionário e do Pedido de Exame: código da empresa\n// cliente (como na sincronização de agendamentos). Troque para 'principal' se o\n// SOC não devolver os exames.\nconst EMPRESA_EXAMES = 'cliente';\n\nconst FUSO = 'America/Sao_Paulo';\nconst escaparXml = (t) => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst hojeBr = () => new Intl.DateTimeFormat('pt-BR', { timeZone: FUSO, day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date());\nconst tagSe = (nome, valor) => (valor === null || valor === undefined || String(valor).trim() === '') ? '' : `<${nome}>${escaparXml(String(valor).trim())}</${nome}>`;\nconst cabecalhoWsSecurity = (meta, passwordDigest, nonce, tokenCreated, timestampCreated, expires, wsId) => meta.ws_security === false\n    ? '<soapenv:Header/>'\n    : '<soapenv:Header>'\n        + '<wsse:Security soapenv:mustUnderstand=\"1\" xmlns:wsse=\"http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd\" xmlns:wsu=\"http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-utility-1.0.xsd\">'\n        + `<wsu:Timestamp wsu:Id=\"TS-${wsId}\"><wsu:Created>${timestampCreated}</wsu:Created><wsu:Expires>${expires}</wsu:Expires></wsu:Timestamp>`\n        + `<wsse:UsernameToken wsu:Id=\"UsernameToken-${wsId}\">`\n        + `<wsse:Username>${escaparXml(String(meta.ws_username ?? '').trim())}</wsse:Username>`\n        + `<wsse:Password Type=\"http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-username-token-profile-1.0#PasswordDigest\">${passwordDigest}</wsse:Password>`\n        + `<wsse:Nonce EncodingType=\"http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-soap-message-security-1.0#Base64Binary\">${nonce}</wsse:Nonce>`\n        + `<wsu:Created>${tokenCreated}</wsu:Created>`\n        + '</wsse:UsernameToken></wsse:Security></soapenv:Header>';\nconst NOMES_ED = {\"pedido_exame\": \"Pedido de Exame\", \"cadastro_funcionario_cpf\": \"Cadastro de funcionário por CPF\", \"exames_funcionario\": \"Exames do Funcionário\", \"convocacao_exames\": \"Convocação de Exames\"};\n\nconst { ws_senha, ed_chave, ed_chave_convocacao, nonce, tokenCreated, timestampCreated, expires, wsId, data: passwordDigest, ...meta } = $input.first().json;\n\nlet erro_config = meta.erro_entrada || null;\nif (!erro_config) {\n    if (!meta.empresa_principal) erro_config = 'Empresa principal não informada em Integrações';\n    else if (!meta.ws_url) erro_config = 'URL do web service Exporta Dados não informada em Integrações';\n    else if (!meta.ed_codigo || !ed_chave) erro_config = `Exporta Dados \"${NOMES_ED[meta.identificador_ed] ?? meta.identificador_ed}\" sem código ou chave em Integrações`;\n    else if (meta.ws_security !== false && (!meta.ws_username || !ws_senha)) erro_config = 'Informe o username e a chave de acesso em Integrações';\n}\n\n// Só os parâmetros de cada ED (no Pedido de Exame, outros parâmetros, mesmo vazios, fazem o SOC não devolver nada).\nlet especificos;\nif (meta.acao === 'cadastro_cpf') especificos = { empresa: String(meta.empresa_principal ?? ''), cpf: meta.cpf };\nelse if (meta.acao === 'fichas_do_dia') especificos = { empresa: meta.codigo_empresa, funcionarioInicio: meta.codigo_funcionario, funcionarioFim: meta.codigo_funcionario, paramData: '1', dataInicio: hojeBr(), dataFim: hojeBr() };\nelse especificos = { empresa: EMPRESA_EXAMES === 'principal' ? String(meta.empresa_principal ?? '') : meta.codigo_empresa, funcionario: meta.codigo_funcionario };\n\nconst parametros = JSON.stringify({\n    empresa: especificos.empresa,\n    codigo: String(meta.ed_codigo ?? '').trim(),\n    chave: String(ed_chave ?? '').trim(),\n    tipoSaida: 'json',\n    ...especificos,\n});\n\nconst soapXml = '<soapenv:Envelope xmlns:soapenv=\"http://schemas.xmlsoap.org/soap/envelope/\" xmlns:ser=\"http://services.soc.age.com/\">'\n    + cabecalhoWsSecurity(meta, passwordDigest, nonce, tokenCreated, timestampCreated, expires, wsId)\n    + `<soapenv:Body><ser:exportaDadosWs><arg0><parametros>${escaparXml(parametros)}</parametros></arg0></ser:exportaDadosWs></soapenv:Body></soapenv:Envelope>`;\n\nreturn [{ json: {\n    acao: meta.acao,\n    codigo_funcionario: meta.codigo_funcionario,\n    tipo_exame: meta.tipo_exame,\n    erro_config,\n    // Com erro, a URL vazia faz o HTTP falhar e a leitura devolve o motivo.\n    ws_url: erro_config ? '' : String(meta.ws_url).trim(),\n    soapXml,\n} }];"
       },
       "id": "62d5d5cc-9c4e-495b-b7f1-e8dfe4b331f6",
       "name": "Monta SOAP",
@@ -174,7 +193,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Lê a resposta do Exporta Dados. fichas_do_dia e cadastro_cpf respondem aqui;\n// incluir_pedido segue para o pedido com os exames do tipo de exame.\nconst meta = $('Monta SOAP').first().json;\nconst desescapar = (t) => String(t ?? '')\n    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '\"').replace(/&apos;/g, \"'\")\n    .replace(/&#(\\d+);/g, (_, n) => String.fromCharCode(Number(n)))\n    .replace(/&amp;/g, '&');\nconst tag = (xml, nome) => {\n    const m = xml.match(new RegExp(`<(?:[\\\\w-]+:)?${nome}>([\\\\s\\\\S]*?)</(?:[\\\\w-]+:)?${nome}>`));\n    if (!m) return null;\n    const cdata = m[1].match(/^<!\\[CDATA\\[([\\s\\S]*)\\]\\]>$/);\n    return cdata ? cdata[1] : desescapar(m[1]);\n};\nconst todas = (xml, nome) => [...xml.matchAll(new RegExp(`<(?:[\\\\w-]+:)?${nome}>([\\\\s\\\\S]*?)</(?:[\\\\w-]+:)?${nome}>`, 'g'))].map((m) => desescapar(m[1]).trim());\nconst campo = (obj, ...nomes) => {\n    const mapa = {};\n    for (const k of Object.keys(obj || {})) mapa[k.replace(/\\s+/g, '').toUpperCase()] = obj[k];\n    for (const n of nomes) { const x = mapa[n.toUpperCase()]; if (x !== undefined && x !== null && String(x).trim() !== '') return String(x).trim(); }\n    return null;\n};\nconst falhou = (erro) => [{ json: { ok: false, erro } }];\n\n/** XML da resposta HTTP, ou { erro }. */\nfunction xmlDaResposta(meta) {\n    if (meta.erro_config) return { erro: meta.erro_config };\n    const resposta = $input.first().json;\n    if (resposta.error) {\n        const e = resposta.error;\n        return { erro: String(e.message ?? e.description ?? JSON.stringify(e)) };\n    }\n    const xml = resposta.data ?? resposta.body ?? resposta;\n    if (typeof xml !== 'string') return { erro: 'Resposta do HTTP em formato inesperado: deixe o \"Response Format\" do node HTTP no padrão' };\n    const falhaSoap = tag(xml, 'faultstring');\n    if (falhaSoap) return { erro: falhaSoap };\n    return { xml };\n}\n\nconst { xml, erro } = xmlDaResposta(meta);\nif (erro) return falhou(erro);\nif (String(tag(xml, 'erro') ?? '').trim() === 'true') return falhou(tag(xml, 'mensagemErro') || 'Erro no Exporta Dados');\n\nconst retorno = (tag(xml, 'retorno') ?? '').trim();\nlet dados = [];\ntry {\n    if (retorno) dados = JSON.parse(retorno);\n} catch (e) {\n    return falhou(`Resposta inválida do SOC: ${e.message}`);\n}\nconst lista = (Array.isArray(dados) ? dados : [dados]).filter(Boolean);\n\nif (meta.acao === 'fichas_do_dia') {\n    // Uma linha por exame: sequenciais únicos do funcionário com ficha de hoje (o mais recente por último).\n    const hoje = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date());\n    const sequenciais = [...new Set(lista\n        .filter((r) => String(campo(r, 'CODIGOFUNCIONARIO') ?? '') === String(meta.codigo_funcionario))\n        .filter((r) => String(campo(r, 'DATAFICHA', 'DATACRIACAOPEDIDOEXAMES') ?? '').slice(0, 10) === hoje)\n        .map((r) => campo(r, 'SEQUENCIAFICHA'))\n        .filter(Boolean))]\n        .sort((a, b) => Number(a) - Number(b));\n    return [{ json: { ok: true, sequenciais } }];\n}\n\nif (meta.acao === 'cadastro_cpf') {\n    return [{ json: { ok: true, funcionarios: lista.map((r) => ({\n        codigo_empresa: campo(r, 'CODIGOEMPRESA'),\n        nome_empresa: campo(r, 'NOMEEMPRESA'),\n        codigo: campo(r, 'CODIGO'),\n        nome: campo(r, 'NOME'),\n        cpf: campo(r, 'CPFFUNCIONARIO'),\n        situacao: campo(r, 'SITUACAO'),\n        setor: campo(r, 'NOMESETOR'),\n        cargo: campo(r, 'NOMECARGO'),\n        data_nascimento: campo(r, 'DATA_NASCIMENTO'),\n    })) } }];\n}\n\n// incluir_pedido no periódico: Convocação de Exames (vencidos e a vencer até o\n// período pedido), na ordem e com os códigos do SOC.\nconst unicos = (linhas, cod, nome) => [...new Map(linhas\n    .map((r) => [campo(r, cod), { codigo: campo(r, cod), nome: campo(r, nome) }])\n    .filter(([codigo]) => codigo)).values()];\nif (meta.identificador_ed === 'convocacao_exames') {\n    const doFuncionario = lista.filter((r) => !campo(r, 'CODIGOFUNCIONARIO') || String(campo(r, 'CODIGOFUNCIONARIO')) === String(meta.codigo_funcionario));\n    const exames = unicos(doFuncionario, 'CODIGOEXAME', 'EXAME');\n    if (!exames.length) return falhou(`Nenhum exame vencido ou a vencer até ${meta.periodo} (Convocação de Exames)`);\n    return [{ json: { ok: true, etapa: 'exames', exames, periodo_convocacao: meta.periodo } }];\n}\n\n// Outros tipos: exames que o funcionário precisa fazer neste tipo de exame\n// (campos aplicacaoExame* do ED Exames do Funcionário), como no ASO Rápido.\nconst APLICACAO_POR_TIPO = {\n    1: 'APLICACAOEXAMEADMISSIONAL',\n    2: 'APLICACAOEXAMEPERIODICO',\n    3: 'APLICACAOEXAMERETORNOTRABALHO',\n    4: 'APLICACAOEXAMEMUDANCAFUNCAO',\n    5: 'APLICACAOEXAMEDEMISSIONAL',\n};\nconst coluna = APLICACAO_POR_TIPO[Number(meta.tipo_exame)];\nif (!coluna) return falhou(`Tipo de exame ${meta.tipo_exame} sem exames previstos no SOC (só admissional, periódico, retorno, mudança de função e demissional)`);\nconst marcado = (v) => /^(s|sim|true|1|x|y|yes)$/i.test(String(v ?? '').trim());\nconst exames = unicos(lista.filter((r) => marcado(campo(r, coluna))), 'CODIGOEXAME', 'NOMEEXAME');\nif (!exames.length) return falhou('Nenhum exame previsto para o funcionário neste tipo de exame (Exames do Funcionário)');\nreturn [{ json: { ok: true, etapa: 'exames', exames } }];"
+        "jsCode": "// Lê a resposta do Exporta Dados. fichas_do_dia e cadastro_cpf respondem aqui;\n// incluir_pedido segue para o pedido com os exames do tipo de exame.\nconst meta = $('Monta SOAP').first().json;\nconst desescapar = (t) => String(t ?? '')\n    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '\"').replace(/&apos;/g, \"'\")\n    .replace(/&#(\\d+);/g, (_, n) => String.fromCharCode(Number(n)))\n    .replace(/&amp;/g, '&');\nconst tag = (xml, nome) => {\n    const m = xml.match(new RegExp(`<(?:[\\\\w-]+:)?${nome}>([\\\\s\\\\S]*?)</(?:[\\\\w-]+:)?${nome}>`));\n    if (!m) return null;\n    const cdata = m[1].match(/^<!\\[CDATA\\[([\\s\\S]*)\\]\\]>$/);\n    return cdata ? cdata[1] : desescapar(m[1]);\n};\nconst todas = (xml, nome) => [...xml.matchAll(new RegExp(`<(?:[\\\\w-]+:)?${nome}>([\\\\s\\\\S]*?)</(?:[\\\\w-]+:)?${nome}>`, 'g'))].map((m) => desescapar(m[1]).trim());\nconst campo = (obj, ...nomes) => {\n    const mapa = {};\n    for (const k of Object.keys(obj || {})) mapa[k.replace(/\\s+/g, '').toUpperCase()] = obj[k];\n    for (const n of nomes) { const x = mapa[n.toUpperCase()]; if (x !== undefined && x !== null && String(x).trim() !== '') return String(x).trim(); }\n    return null;\n};\nconst falhou = (erro) => [{ json: { ok: false, erro } }];\n\n/** XML da resposta HTTP, ou { erro }. */\nfunction xmlDaResposta(meta) {\n    if (meta.erro_config) return { erro: meta.erro_config };\n    const resposta = $input.first().json;\n    if (resposta.error) {\n        const e = resposta.error;\n        return { erro: String(e.message ?? e.description ?? JSON.stringify(e)) };\n    }\n    const xml = resposta.data ?? resposta.body ?? resposta;\n    if (typeof xml !== 'string') return { erro: 'Resposta do HTTP em formato inesperado: deixe o \"Response Format\" do node HTTP no padrão' };\n    const falhaSoap = tag(xml, 'faultstring');\n    if (falhaSoap) return { erro: falhaSoap };\n    return { xml };\n}\n\nconst { xml, erro } = xmlDaResposta(meta);\nif (erro) return falhou(erro);\nif (String(tag(xml, 'erro') ?? '').trim() === 'true') return falhou(tag(xml, 'mensagemErro') || 'Erro no Exporta Dados');\n\nconst retorno = (tag(xml, 'retorno') ?? '').trim();\nlet dados = [];\ntry {\n    if (retorno) dados = JSON.parse(retorno);\n} catch (e) {\n    return falhou(`Resposta inválida do SOC: ${e.message}`);\n}\nconst lista = (Array.isArray(dados) ? dados : [dados]).filter(Boolean);\n\nif (meta.acao === 'fichas_do_dia') {\n    // Uma linha por exame: sequenciais únicos do funcionário com ficha de hoje (o mais recente por último).\n    const hoje = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date());\n    const sequenciais = [...new Set(lista\n        .filter((r) => String(campo(r, 'CODIGOFUNCIONARIO') ?? '') === String(meta.codigo_funcionario))\n        .filter((r) => String(campo(r, 'DATAFICHA', 'DATACRIACAOPEDIDOEXAMES') ?? '').slice(0, 10) === hoje)\n        .map((r) => campo(r, 'SEQUENCIAFICHA'))\n        .filter(Boolean))]\n        .sort((a, b) => Number(a) - Number(b));\n    return [{ json: { ok: true, sequenciais } }];\n}\n\nif (meta.acao === 'cadastro_cpf') {\n    return [{ json: { ok: true, funcionarios: lista.map((r) => ({\n        codigo_empresa: campo(r, 'CODIGOEMPRESA'),\n        nome_empresa: campo(r, 'NOMEEMPRESA'),\n        codigo: campo(r, 'CODIGO'),\n        nome: campo(r, 'NOME'),\n        cpf: campo(r, 'CPFFUNCIONARIO'),\n        situacao: campo(r, 'SITUACAO'),\n        setor: campo(r, 'NOMESETOR'),\n        cargo: campo(r, 'NOMECARGO'),\n        data_nascimento: campo(r, 'DATA_NASCIMENTO'),\n    })) } }];\n}\n\n// incluir_pedido: exames do funcionário marcados para o tipo de exame (campos\n// aplicacaoExame* do ED Exames do Funcionário), como no ASO Rápido.\nconst APLICACAO_POR_TIPO = {\n    1: 'APLICACAOEXAMEADMISSIONAL',\n    2: 'APLICACAOEXAMEPERIODICO',\n    3: 'APLICACAOEXAMERETORNOTRABALHO',\n    4: 'APLICACAOEXAMEMUDANCAFUNCAO',\n    5: 'APLICACAOEXAMEDEMISSIONAL',\n};\nconst coluna = APLICACAO_POR_TIPO[Number(meta.tipo_exame)];\nif (!coluna) return falhou(`Tipo de exame ${meta.tipo_exame} sem exames previstos no SOC (só admissional, periódico, retorno, mudança de função e demissional)`);\nconst marcado = (v) => /^(s|sim|true|1|x|y|yes)$/i.test(String(v ?? '').trim());\nconst candidatos = [...new Map(lista\n    .filter((r) => marcado(campo(r, coluna)))\n    .map((r) => [campo(r, 'CODIGOEXAME'), { codigo: campo(r, 'CODIGOEXAME'), nome: campo(r, 'NOMEEXAME'), refazer: campo(r, 'DATAREFAZEREXAME') }])\n    .filter(([codigo]) => codigo)).values()];\nif (!candidatos.length) return falhou('Nenhum exame previsto para o funcionário neste tipo de exame (Exames do Funcionário)');\n\n// Admissional: todos os exames. Demais tipos: filtra na Convocação de Exames.\nconst ADMISSIONAL = 1;\nif (Number(meta.tipo_exame) === ADMISSIONAL) {\n    return [{ json: { ok: true, etapa: 'exames', exames: candidatos.map(({ codigo, nome }) => ({ codigo, nome })), exames_vigentes: [] } }];\n}\nreturn [{ json: { ok: true, etapa: 'convocacao', candidatos } }];"
       },
       "id": "bf93066d-d72d-45ae-8e58-fd0d75ac79f1",
       "name": "Interpreta resposta",
@@ -195,7 +214,140 @@
           },
           "conditions": [
             {
-              "id": "a98ebd9c-60e4-4c63-a588-3add5ba21f8c",
+              "id": "e7eedd1a-c81a-4b4a-84b8-619a97074cbc",
+              "leftValue": "={{ $json.etapa }}",
+              "rightValue": "convocacao",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "f2677043-bcc9-4bb2-a7aa-854c085bd489",
+      "name": "Consultar convocação?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        2090,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Fora do admissional: volta à configuração (com a chave) e leva os candidatos\n// do Exames do Funcionário para a Convocação de Exames.\nconst chamada = $('Monta chamada').first().json;\nreturn [{ json: { ...chamada, candidatos: $json.candidatos } }];"
+      },
+      "id": "3b589fb9-3ef3-4680-961b-c95ed8d47e8c",
+      "name": "Monta convocação",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2200,
+        -40
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Dados do WS-Security, gerados logo antes de cada chamada (o timestamp vale 1 minuto).\n// PasswordDigest = Base64(SHA1(nonce + created + chave de acesso)); o SHA1 é feito\n// no node Crypto a seguir, a partir do binário digestInput.\nreturn $input.all().map((item) => {\n    const j = item.json;\n\n    const nonceBytes = Buffer.from(Array.from({ length: 16 }, () => Math.floor(Math.random() * 256)));\n    const agora = new Date();\n    const tokenCreated = agora.toISOString();\n    const timestampCreated = tokenCreated.replace(/\\.\\d{3}Z$/, 'Z');\n    const expires = new Date(agora.getTime() + 60000).toISOString().replace(/\\.\\d{3}Z$/, 'Z');\n    const wsId = Math.random().toString(36).substring(2, 18).toUpperCase();\n\n    const digestInput = Buffer.concat([\n        nonceBytes,\n        Buffer.from(tokenCreated, 'utf8'),\n        Buffer.from(String(j.ws_senha ?? '').trim(), 'utf8'),\n    ]);\n\n    return {\n        json: {\n            ...j,\n            nonce: nonceBytes.toString('base64'),\n            tokenCreated,\n            timestampCreated,\n            expires,\n            wsId,\n        },\n        binary: {\n            digestInput: {\n                data: digestInput.toString('base64'),\n                mimeType: 'application/octet-stream',\n                fileName: 'digest-input.bin',\n            },\n        },\n    };\n});\n"
+      },
+      "id": "f08f5c9c-78d6-4962-a97d-b29ef51f8943",
+      "name": "Prepara segurança da convocação",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2420,
+        -40
+      ]
+    },
+    {
+      "parameters": {
+        "binaryData": true,
+        "binaryPropertyName": "digestInput",
+        "type": "SHA1",
+        "encoding": "base64"
+      },
+      "id": "9bb356af-010e-408f-8306-379389315dd5",
+      "name": "Crypto da convocação",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [
+        2640,
+        -40
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Exporta Dados Convocação de Exames: pendentes até o fim do mês atual +\n// antecedência (Unidade > Totem). selecao 1 = não realizados do período +\n// atrasados. Segredos não seguem adiante. Sem o ED cadastrado, o filtro usa só\n// a data de refazer do Exames do Funcionário (aviso_convocacao).\nconst FUSO = 'America/Sao_Paulo';\nconst escaparXml = (t) => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst hojeBr = () => new Intl.DateTimeFormat('pt-BR', { timeZone: FUSO, day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date());\nconst tagSe = (nome, valor) => (valor === null || valor === undefined || String(valor).trim() === '') ? '' : `<${nome}>${escaparXml(String(valor).trim())}</${nome}>`;\nconst cabecalhoWsSecurity = (meta, passwordDigest, nonce, tokenCreated, timestampCreated, expires, wsId) => meta.ws_security === false\n    ? '<soapenv:Header/>'\n    : '<soapenv:Header>'\n        + '<wsse:Security soapenv:mustUnderstand=\"1\" xmlns:wsse=\"http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd\" xmlns:wsu=\"http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-utility-1.0.xsd\">'\n        + `<wsu:Timestamp wsu:Id=\"TS-${wsId}\"><wsu:Created>${timestampCreated}</wsu:Created><wsu:Expires>${expires}</wsu:Expires></wsu:Timestamp>`\n        + `<wsse:UsernameToken wsu:Id=\"UsernameToken-${wsId}\">`\n        + `<wsse:Username>${escaparXml(String(meta.ws_username ?? '').trim())}</wsse:Username>`\n        + `<wsse:Password Type=\"http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-username-token-profile-1.0#PasswordDigest\">${passwordDigest}</wsse:Password>`\n        + `<wsse:Nonce EncodingType=\"http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-soap-message-security-1.0#Base64Binary\">${nonce}</wsse:Nonce>`\n        + `<wsu:Created>${tokenCreated}</wsu:Created>`\n        + '</wsse:UsernameToken></wsse:Security></soapenv:Header>';\n\nconst { ws_senha, ed_chave, ed_chave_convocacao, nonce, tokenCreated, timestampCreated, expires, wsId, data: passwordDigest, ...meta } = $input.first().json;\n\nconst [ano, mes] = new Intl.DateTimeFormat('en-CA', { timeZone: FUSO, year: 'numeric', month: '2-digit' }).format(new Date()).split('-').map(Number);\nconst alvo = new Date(Date.UTC(ano, mes - 1 + meta.meses_antecedencia, 1));\nconst periodo = `${String(alvo.getUTCMonth() + 1).padStart(2, '0')}/${alvo.getUTCFullYear()}`;\n// Último dia do mês do período (aaaa-mm-dd), limite da data de refazer.\nconst limite = new Date(Date.UTC(alvo.getUTCFullYear(), alvo.getUTCMonth() + 1, 0)).toISOString().slice(0, 10);\n\nlet erro_config = null;\nif (!meta.ed_codigo_convocacao || !ed_chave_convocacao) erro_config = 'Exporta Dados \"Convocação de Exames\" sem código ou chave em Integrações';\nelse if (meta.ws_security !== false && (!meta.ws_username || !ws_senha)) erro_config = 'Informe o username e a chave de acesso em Integrações';\n\nconst parametros = JSON.stringify({\n    empresa: String(meta.empresa_principal ?? ''),\n    codigo: String(meta.ed_codigo_convocacao ?? '').trim(),\n    chave: String(ed_chave_convocacao ?? '').trim(),\n    tipoSaida: 'json',\n    empresaTrabalho: meta.codigo_empresa,\n    funcionarios: meta.codigo_funcionario,\n    periodo,\n    convocarClinico: '0',\n    nuncaRealizados: '0',\n    periodicosNuncaRealizados: '1',\n    selecao: '1',\n    examesPendentes: '0',\n    convocaPendentesPCMSO: '0',\n});\n\nconst soapXml = '<soapenv:Envelope xmlns:soapenv=\"http://schemas.xmlsoap.org/soap/envelope/\" xmlns:ser=\"http://services.soc.age.com/\">'\n    + cabecalhoWsSecurity(meta, passwordDigest, nonce, tokenCreated, timestampCreated, expires, wsId)\n    + `<soapenv:Body><ser:exportaDadosWs><arg0><parametros>${escaparXml(parametros)}</parametros></arg0></ser:exportaDadosWs></soapenv:Body></soapenv:Envelope>`;\n\nreturn [{ json: {\n    codigo_funcionario: meta.codigo_funcionario,\n    tipo_exame: meta.tipo_exame,\n    candidatos: meta.candidatos,\n    exames_padrao: meta.exames_padrao,\n    periodo,\n    limite,\n    erro_config,\n    ws_url: erro_config ? '' : String(meta.ws_url ?? '').trim(),\n    soapXml,\n} }];"
+      },
+      "id": "9038b4f9-1b80-4e7c-9cd8-9ccfd814f6dc",
+      "name": "Monta SOAP da convocação",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2860,
+        -40
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.ws_url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "text/xml;charset=UTF-8"
+            },
+            {
+              "name": "SOAPAction",
+              "value": "\"\""
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "text/xml",
+        "body": "={{ $json.soapXml }}",
+        "options": {}
+      },
+      "id": "43457a0f-b972-4c88-a2fd-1e559d5373f7",
+      "name": "WS Convocação de Exames",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        3080,
+        -40
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Escolhe os exames do pedido entre os do Exames do Funcionário (candidatos):\n//   - exame padrão (Unidade > Totem; código SOC ou parte do nome);\n//   - pendente na Convocação de Exames (até o fim do mês do período);\n//   - nunca feito (sem data de refazer);\n//   - vencido ou a vencer até o limite (antecedência, para igualar vencimentos).\n// O vigente além do limite fica de fora (exames_vigentes). No periódico, exame\n// da convocação que não esteja nos candidatos também entra.\nconst meta = $('Monta SOAP da convocação').first().json;\nconst desescapar = (t) => String(t ?? '')\n    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '\"').replace(/&apos;/g, \"'\")\n    .replace(/&#(\\d+);/g, (_, n) => String.fromCharCode(Number(n)))\n    .replace(/&amp;/g, '&');\nconst tag = (xml, nome) => {\n    const m = xml.match(new RegExp(`<(?:[\\\\w-]+:)?${nome}>([\\\\s\\\\S]*?)</(?:[\\\\w-]+:)?${nome}>`));\n    if (!m) return null;\n    const cdata = m[1].match(/^<!\\[CDATA\\[([\\s\\S]*)\\]\\]>$/);\n    return cdata ? cdata[1] : desescapar(m[1]);\n};\nconst todas = (xml, nome) => [...xml.matchAll(new RegExp(`<(?:[\\\\w-]+:)?${nome}>([\\\\s\\\\S]*?)</(?:[\\\\w-]+:)?${nome}>`, 'g'))].map((m) => desescapar(m[1]).trim());\nconst campo = (obj, ...nomes) => {\n    const mapa = {};\n    for (const k of Object.keys(obj || {})) mapa[k.replace(/\\s+/g, '').toUpperCase()] = obj[k];\n    for (const n of nomes) { const x = mapa[n.toUpperCase()]; if (x !== undefined && x !== null && String(x).trim() !== '') return String(x).trim(); }\n    return null;\n};\nconst falhou = (erro) => [{ json: { ok: false, erro } }];\n\n/** XML da resposta HTTP, ou { erro }. */\nfunction xmlDaResposta(meta) {\n    if (meta.erro_config) return { erro: meta.erro_config };\n    const resposta = $input.first().json;\n    if (resposta.error) {\n        const e = resposta.error;\n        return { erro: String(e.message ?? e.description ?? JSON.stringify(e)) };\n    }\n    const xml = resposta.data ?? resposta.body ?? resposta;\n    if (typeof xml !== 'string') return { erro: 'Resposta do HTTP em formato inesperado: deixe o \"Response Format\" do node HTTP no padrão' };\n    const falhaSoap = tag(xml, 'faultstring');\n    if (falhaSoap) return { erro: falhaSoap };\n    return { xml };\n}\n\nconst PERIODICO = 2;\nconst normalizar = (t) => String(t ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();\nconst padroes = (meta.exames_padrao || []).map(normalizar).filter(Boolean);\nconst ehPadrao = (e) => padroes.some((p) => normalizar(e.codigo) === p || (!/^\\d+$/.test(p) && normalizar(e.nome).includes(p)));\nconst iso = (t) => { const m = String(t ?? '').trim().match(/^(\\d{2})\\/(\\d{2})\\/(\\d{4})/); return m ? `${m[3]}-${m[2]}-${m[1]}` : null; };\n\n// Convocação: falha não bloqueia; o filtro segue pela data de refazer.\nlet aviso_convocacao = null;\nlet convocados = [];\nconst { xml, erro } = xmlDaResposta(meta);\nif (erro) aviso_convocacao = `Convocação de Exames indisponível: ${erro}`;\nelse if (String(tag(xml, 'erro') ?? '').trim() === 'true') aviso_convocacao = `Convocação de Exames: ${tag(xml, 'mensagemErro') || 'erro no Exporta Dados'}`;\nelse {\n    try {\n        const retorno = (tag(xml, 'retorno') ?? '').trim();\n        const dados = retorno ? JSON.parse(retorno) : [];\n        convocados = (Array.isArray(dados) ? dados : [dados]).filter(Boolean)\n            .filter((r) => !campo(r, 'CODIGOFUNCIONARIO') || String(campo(r, 'CODIGOFUNCIONARIO')) === String(meta.codigo_funcionario))\n            .map((r) => ({ codigo: campo(r, 'CODIGOEXAME'), nome: campo(r, 'EXAME') }))\n            .filter((e) => e.codigo);\n    } catch (e) {\n        aviso_convocacao = `Convocação de Exames: resposta inválida (${e.message})`;\n    }\n}\nconst codigosConvocados = new Set(convocados.map((e) => String(e.codigo)));\n\nconst motivo = (e) => {\n    if (ehPadrao(e)) return 'padrao';\n    if (codigosConvocados.has(String(e.codigo))) return 'convocacao';\n    const refazer = iso(e.refazer);\n    if (!refazer) return 'nunca_feito';\n    if (refazer <= meta.limite) return 'a_vencer';\n    return null;\n};\nconst candidatos = meta.candidatos || [];\nconst exames = candidatos.filter((e) => motivo(e)).map((e) => ({ codigo: e.codigo, nome: e.nome, motivo: motivo(e) }));\nif (Number(meta.tipo_exame) === PERIODICO) {\n    const jaTem = new Set(exames.map((e) => String(e.codigo)));\n    for (const e of convocados) if (!jaTem.has(String(e.codigo))) { exames.push({ ...e, motivo: 'convocacao' }); jaTem.add(String(e.codigo)); }\n}\nconst exames_vigentes = candidatos.filter((e) => !motivo(e)).map((e) => ({ codigo: e.codigo, nome: e.nome, refazer_em: e.refazer }));\n\nif (!exames.length) return [{ json: { ok: false, erro: `Todos os exames estão em dia (vencem depois de ${meta.periodo}); nada a pedir`, exames_vigentes } }];\nreturn [{ json: { ok: true, etapa: 'exames', exames, exames_vigentes, periodo_convocacao: meta.periodo, aviso_convocacao } }];"
+      },
+      "id": "550269b8-f608-4072-be62-525c4d74bd01",
+      "name": "Interpreta convocação",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3300,
+        -40
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "69816e72-9307-44e7-b530-c9285c28576b",
               "leftValue": "={{ $json.etapa }}",
               "rightValue": "exames",
               "operator": {
@@ -219,7 +371,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Segunda chamada do incluir_pedido: volta aos dados da configuração (com a\n// chave, que não passou pelos nodes anteriores) e leva os exames encontrados.\nconst chamada = $('Monta chamada').first().json;\nreturn [{ json: { ...chamada, exames: $json.exames, periodo_convocacao: $json.periodo_convocacao ?? null } }];"
+        "jsCode": "// Segunda chamada do incluir_pedido: volta aos dados da configuração (com a\n// chave, que não passou pelos nodes anteriores) e leva os exames encontrados.\nconst chamada = $('Monta chamada').first().json;\nreturn [{ json: {\n    ...chamada,\n    exames: $json.exames,\n    exames_vigentes: $json.exames_vigentes ?? [],\n    periodo_convocacao: $json.periodo_convocacao ?? null,\n    aviso_convocacao: $json.aviso_convocacao ?? null,\n} }];"
       },
       "id": "bf47f29c-e18a-4cc9-aa9e-630461d1c066",
       "name": "Monta pedido",
@@ -261,7 +413,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Envelope do incluirPedidoExame com WS-Security. Segredos não seguem adiante.\nconst FUSO = 'America/Sao_Paulo';\nconst escaparXml = (t) => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst hojeBr = () => new Intl.DateTimeFormat('pt-BR', { timeZone: FUSO, day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date());\nconst tagSe = (nome, valor) => (valor === null || valor === undefined || String(valor).trim() === '') ? '' : `<${nome}>${escaparXml(String(valor).trim())}</${nome}>`;\nconst cabecalhoWsSecurity = (meta, passwordDigest, nonce, tokenCreated, timestampCreated, expires, wsId) => meta.ws_security === false\n    ? '<soapenv:Header/>'\n    : '<soapenv:Header>'\n        + '<wsse:Security soapenv:mustUnderstand=\"1\" xmlns:wsse=\"http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd\" xmlns:wsu=\"http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-utility-1.0.xsd\">'\n        + `<wsu:Timestamp wsu:Id=\"TS-${wsId}\"><wsu:Created>${timestampCreated}</wsu:Created><wsu:Expires>${expires}</wsu:Expires></wsu:Timestamp>`\n        + `<wsse:UsernameToken wsu:Id=\"UsernameToken-${wsId}\">`\n        + `<wsse:Username>${escaparXml(String(meta.ws_username ?? '').trim())}</wsse:Username>`\n        + `<wsse:Password Type=\"http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-username-token-profile-1.0#PasswordDigest\">${passwordDigest}</wsse:Password>`\n        + `<wsse:Nonce EncodingType=\"http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-soap-message-security-1.0#Base64Binary\">${nonce}</wsse:Nonce>`\n        + `<wsu:Created>${tokenCreated}</wsu:Created>`\n        + '</wsse:UsernameToken></wsse:Security></soapenv:Header>';\n\nconst { ws_senha, ed_chave, nonce, tokenCreated, timestampCreated, expires, wsId, data: passwordDigest, ...meta } = $input.first().json;\n\nlet erro_config = null;\nif (!meta.ws_url_pedido) erro_config = 'URL do WSDL \"Resultado de Exames\" não informada em Integrações';\nelse if (!meta.codigo_responsavel || !meta.codigo_usuario) erro_config = 'Código do responsável e do usuário são obrigatórios em Integrações';\nelse if (meta.ws_security !== false && (!meta.ws_username || !ws_senha)) erro_config = 'Informe o username e a chave de acesso em Integrações';\n\nconst exames = '<exames>'\n    + (meta.exames || []).map((e) => `<exame>${tagSe('codigo', e.codigo)}<tipoBusca>CODIGO_SOC</tipoBusca></exame>`).join('')\n    + '</exames>';\n\nconst corpo = '<ser:incluirPedidoExame><PedidoExame>'\n    + '<identificacao>'\n    + tagSe('codigoEmpresaPrincipal', meta.empresa_principal)\n    + tagSe('codigoResponsavel', meta.codigo_responsavel)\n    + '<homologacao>false</homologacao>'\n    + tagSe('codigoUsuario', meta.codigo_usuario)\n    + '</identificacao>'\n    + '<tipoBuscaEmpresa>CODIGO_SOC</tipoBuscaEmpresa>'\n    + tagSe('codigoEmpresa', meta.codigo_empresa)\n    + '<tipoBuscaFuncionario>CODIGO_SOC</tipoBuscaFuncionario>'\n    + tagSe('codigoFuncionario', meta.codigo_funcionario)\n    + `<dataFicha>${hojeBr()}</dataFicha>`\n    + tagSe('tipoExame', meta.tipo_exame)\n    + exames\n    + (meta.codigo_medico ? `<tipoBuscaMedico>CODIGO_SOC</tipoBuscaMedico>${tagSe('codigoMedico', meta.codigo_medico)}` : '')\n    + '</PedidoExame></ser:incluirPedidoExame>';\n\nconst soapXml = '<soapenv:Envelope xmlns:soapenv=\"http://schemas.xmlsoap.org/soap/envelope/\" xmlns:ser=\"http://services.soc.age.com/\">'\n    + cabecalhoWsSecurity(meta, passwordDigest, nonce, tokenCreated, timestampCreated, expires, wsId)\n    + `<soapenv:Body>${corpo}</soapenv:Body></soapenv:Envelope>`;\n\nreturn [{ json: {\n    exames: (meta.exames || []).map((e) => e.nome || e.codigo),\n    erro_config,\n    ws_url: erro_config ? '' : meta.ws_url_pedido,\n    soapXml,\n} }];"
+        "jsCode": "// Envelope do incluirPedidoExame com WS-Security. Segredos não seguem adiante.\nconst FUSO = 'America/Sao_Paulo';\nconst escaparXml = (t) => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst hojeBr = () => new Intl.DateTimeFormat('pt-BR', { timeZone: FUSO, day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date());\nconst tagSe = (nome, valor) => (valor === null || valor === undefined || String(valor).trim() === '') ? '' : `<${nome}>${escaparXml(String(valor).trim())}</${nome}>`;\nconst cabecalhoWsSecurity = (meta, passwordDigest, nonce, tokenCreated, timestampCreated, expires, wsId) => meta.ws_security === false\n    ? '<soapenv:Header/>'\n    : '<soapenv:Header>'\n        + '<wsse:Security soapenv:mustUnderstand=\"1\" xmlns:wsse=\"http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd\" xmlns:wsu=\"http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-utility-1.0.xsd\">'\n        + `<wsu:Timestamp wsu:Id=\"TS-${wsId}\"><wsu:Created>${timestampCreated}</wsu:Created><wsu:Expires>${expires}</wsu:Expires></wsu:Timestamp>`\n        + `<wsse:UsernameToken wsu:Id=\"UsernameToken-${wsId}\">`\n        + `<wsse:Username>${escaparXml(String(meta.ws_username ?? '').trim())}</wsse:Username>`\n        + `<wsse:Password Type=\"http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-username-token-profile-1.0#PasswordDigest\">${passwordDigest}</wsse:Password>`\n        + `<wsse:Nonce EncodingType=\"http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-soap-message-security-1.0#Base64Binary\">${nonce}</wsse:Nonce>`\n        + `<wsu:Created>${tokenCreated}</wsu:Created>`\n        + '</wsse:UsernameToken></wsse:Security></soapenv:Header>';\n\nconst { ws_senha, ed_chave, ed_chave_convocacao, nonce, tokenCreated, timestampCreated, expires, wsId, data: passwordDigest, ...meta } = $input.first().json;\n\nlet erro_config = null;\nif (!meta.ws_url_pedido) erro_config = 'URL do WSDL \"Resultado de Exames\" não informada em Integrações';\nelse if (!meta.codigo_responsavel || !meta.codigo_usuario) erro_config = 'Código do responsável e do usuário são obrigatórios em Integrações';\nelse if (meta.ws_security !== false && (!meta.ws_username || !ws_senha)) erro_config = 'Informe o username e a chave de acesso em Integrações';\n\nconst exames = '<exames>'\n    + (meta.exames || []).map((e) => `<exame>${tagSe('codigo', e.codigo)}<tipoBusca>CODIGO_SOC</tipoBusca></exame>`).join('')\n    + '</exames>';\n\nconst corpo = '<ser:incluirPedidoExame><PedidoExame>'\n    + '<identificacao>'\n    + tagSe('codigoEmpresaPrincipal', meta.empresa_principal)\n    + tagSe('codigoResponsavel', meta.codigo_responsavel)\n    + '<homologacao>false</homologacao>'\n    + tagSe('codigoUsuario', meta.codigo_usuario)\n    + '</identificacao>'\n    + '<tipoBuscaEmpresa>CODIGO_SOC</tipoBuscaEmpresa>'\n    + tagSe('codigoEmpresa', meta.codigo_empresa)\n    + '<tipoBuscaFuncionario>CODIGO_SOC</tipoBuscaFuncionario>'\n    + tagSe('codigoFuncionario', meta.codigo_funcionario)\n    + `<dataFicha>${hojeBr()}</dataFicha>`\n    + tagSe('tipoExame', meta.tipo_exame)\n    + exames\n    + (meta.codigo_medico ? `<tipoBuscaMedico>CODIGO_SOC</tipoBuscaMedico>${tagSe('codigoMedico', meta.codigo_medico)}` : '')\n    + '</PedidoExame></ser:incluirPedidoExame>';\n\nconst soapXml = '<soapenv:Envelope xmlns:soapenv=\"http://schemas.xmlsoap.org/soap/envelope/\" xmlns:ser=\"http://services.soc.age.com/\">'\n    + cabecalhoWsSecurity(meta, passwordDigest, nonce, tokenCreated, timestampCreated, expires, wsId)\n    + `<soapenv:Body>${corpo}</soapenv:Body></soapenv:Envelope>`;\n\nreturn [{ json: {\n    exames: (meta.exames || []).map((e) => e.nome || e.codigo),\n    erro_config,\n    ws_url: erro_config ? '' : meta.ws_url_pedido,\n    soapXml,\n} }];"
       },
       "id": "c1525e2e-f5a2-429d-897c-20e63035ac96",
       "name": "Monta SOAP do pedido",
@@ -307,7 +459,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Lê a resposta do incluirPedidoExame.\nconst meta = $('Monta SOAP do pedido').first().json;\nconst desescapar = (t) => String(t ?? '')\n    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '\"').replace(/&apos;/g, \"'\")\n    .replace(/&#(\\d+);/g, (_, n) => String.fromCharCode(Number(n)))\n    .replace(/&amp;/g, '&');\nconst tag = (xml, nome) => {\n    const m = xml.match(new RegExp(`<(?:[\\\\w-]+:)?${nome}>([\\\\s\\\\S]*?)</(?:[\\\\w-]+:)?${nome}>`));\n    if (!m) return null;\n    const cdata = m[1].match(/^<!\\[CDATA\\[([\\s\\S]*)\\]\\]>$/);\n    return cdata ? cdata[1] : desescapar(m[1]);\n};\nconst todas = (xml, nome) => [...xml.matchAll(new RegExp(`<(?:[\\\\w-]+:)?${nome}>([\\\\s\\\\S]*?)</(?:[\\\\w-]+:)?${nome}>`, 'g'))].map((m) => desescapar(m[1]).trim());\nconst campo = (obj, ...nomes) => {\n    const mapa = {};\n    for (const k of Object.keys(obj || {})) mapa[k.replace(/\\s+/g, '').toUpperCase()] = obj[k];\n    for (const n of nomes) { const x = mapa[n.toUpperCase()]; if (x !== undefined && x !== null && String(x).trim() !== '') return String(x).trim(); }\n    return null;\n};\nconst falhou = (erro) => [{ json: { ok: false, erro } }];\n\n/** XML da resposta HTTP, ou { erro }. */\nfunction xmlDaResposta(meta) {\n    if (meta.erro_config) return { erro: meta.erro_config };\n    const resposta = $input.first().json;\n    if (resposta.error) {\n        const e = resposta.error;\n        return { erro: String(e.message ?? e.description ?? JSON.stringify(e)) };\n    }\n    const xml = resposta.data ?? resposta.body ?? resposta;\n    if (typeof xml !== 'string') return { erro: 'Resposta do HTTP em formato inesperado: deixe o \"Response Format\" do node HTTP no padrão' };\n    const falhaSoap = tag(xml, 'faultstring');\n    if (falhaSoap) return { erro: falhaSoap };\n    return { xml };\n}\n\nconst { xml, erro } = xmlDaResposta(meta);\nif (erro) return falhou(erro);\n\nconst numeroErros = Number(tag(xml, 'numeroErros') ?? 0);\nconst sequencial = String(tag(xml, 'sequencialFicha') ?? '').trim();\nif (numeroErros > 0 || !sequencial || sequencial === '0') {\n    const detalhes = todas(xml, 'mensagem').filter(Boolean).join(' | ');\n    return falhou(detalhes || 'SOC não devolveu o sequencial da ficha');\n}\nreturn [{ json: { ok: true, sequencial_ficha: sequencial, exames: meta.exames, periodo_convocacao: $('Monta pedido').first().json.periodo_convocacao ?? null } }];"
+        "jsCode": "// Lê a resposta do incluirPedidoExame.\nconst meta = $('Monta SOAP do pedido').first().json;\nconst desescapar = (t) => String(t ?? '')\n    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '\"').replace(/&apos;/g, \"'\")\n    .replace(/&#(\\d+);/g, (_, n) => String.fromCharCode(Number(n)))\n    .replace(/&amp;/g, '&');\nconst tag = (xml, nome) => {\n    const m = xml.match(new RegExp(`<(?:[\\\\w-]+:)?${nome}>([\\\\s\\\\S]*?)</(?:[\\\\w-]+:)?${nome}>`));\n    if (!m) return null;\n    const cdata = m[1].match(/^<!\\[CDATA\\[([\\s\\S]*)\\]\\]>$/);\n    return cdata ? cdata[1] : desescapar(m[1]);\n};\nconst todas = (xml, nome) => [...xml.matchAll(new RegExp(`<(?:[\\\\w-]+:)?${nome}>([\\\\s\\\\S]*?)</(?:[\\\\w-]+:)?${nome}>`, 'g'))].map((m) => desescapar(m[1]).trim());\nconst campo = (obj, ...nomes) => {\n    const mapa = {};\n    for (const k of Object.keys(obj || {})) mapa[k.replace(/\\s+/g, '').toUpperCase()] = obj[k];\n    for (const n of nomes) { const x = mapa[n.toUpperCase()]; if (x !== undefined && x !== null && String(x).trim() !== '') return String(x).trim(); }\n    return null;\n};\nconst falhou = (erro) => [{ json: { ok: false, erro } }];\n\n/** XML da resposta HTTP, ou { erro }. */\nfunction xmlDaResposta(meta) {\n    if (meta.erro_config) return { erro: meta.erro_config };\n    const resposta = $input.first().json;\n    if (resposta.error) {\n        const e = resposta.error;\n        return { erro: String(e.message ?? e.description ?? JSON.stringify(e)) };\n    }\n    const xml = resposta.data ?? resposta.body ?? resposta;\n    if (typeof xml !== 'string') return { erro: 'Resposta do HTTP em formato inesperado: deixe o \"Response Format\" do node HTTP no padrão' };\n    const falhaSoap = tag(xml, 'faultstring');\n    if (falhaSoap) return { erro: falhaSoap };\n    return { xml };\n}\n\nconst { xml, erro } = xmlDaResposta(meta);\nif (erro) return falhou(erro);\n\nconst numeroErros = Number(tag(xml, 'numeroErros') ?? 0);\nconst sequencial = String(tag(xml, 'sequencialFicha') ?? '').trim();\nif (numeroErros > 0 || !sequencial || sequencial === '0') {\n    const detalhes = todas(xml, 'mensagem').filter(Boolean).join(' | ');\n    return falhou(detalhes || 'SOC não devolveu o sequencial da ficha');\n}\nreturn [{ json: { ok: true, sequencial_ficha: sequencial, exames: meta.exames, ...(({ exames_vigentes, periodo_convocacao, aviso_convocacao }) => ({ exames_vigentes, periodo_convocacao, aviso_convocacao }))($('Monta pedido').first().json) } }];"
       },
       "id": "6aa2296d-ce2a-489b-bfd0-94435ed41184",
       "name": "Interpreta pedido",
@@ -328,7 +480,7 @@
           },
           "conditions": [
             {
-              "id": "90f2f15c-aeab-4e36-b9e3-1a2341901022",
+              "id": "a373cc81-1d5f-450d-a4a7-d14a4c793035",
               "leftValue": "={{ $json.ok === true && ($('Monta pedido').first().json.exames || []).length > 0 }}",
               "rightValue": "",
               "operator": {
@@ -395,7 +547,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// resultadoExamesPorFuncionarioFicha: grava a data de resultado de um exame da ficha.\n// A chave de acesso vai no corpo (identificacaoWsVo.chaveAcesso, exigida pelo método)\n// e no WS-Security; não segue para os próximos nodes.\nconst FUSO = 'America/Sao_Paulo';\nconst escaparXml = (t) => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst hojeBr = () => new Intl.DateTimeFormat('pt-BR', { timeZone: FUSO, day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date());\nconst tagSe = (nome, valor) => (valor === null || valor === undefined || String(valor).trim() === '') ? '' : `<${nome}>${escaparXml(String(valor).trim())}</${nome}>`;\nconst cabecalhoWsSecurity = (meta, passwordDigest, nonce, tokenCreated, timestampCreated, expires, wsId) => meta.ws_security === false\n    ? '<soapenv:Header/>'\n    : '<soapenv:Header>'\n        + '<wsse:Security soapenv:mustUnderstand=\"1\" xmlns:wsse=\"http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd\" xmlns:wsu=\"http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-utility-1.0.xsd\">'\n        + `<wsu:Timestamp wsu:Id=\"TS-${wsId}\"><wsu:Created>${timestampCreated}</wsu:Created><wsu:Expires>${expires}</wsu:Expires></wsu:Timestamp>`\n        + `<wsse:UsernameToken wsu:Id=\"UsernameToken-${wsId}\">`\n        + `<wsse:Username>${escaparXml(String(meta.ws_username ?? '').trim())}</wsse:Username>`\n        + `<wsse:Password Type=\"http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-username-token-profile-1.0#PasswordDigest\">${passwordDigest}</wsse:Password>`\n        + `<wsse:Nonce EncodingType=\"http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-soap-message-security-1.0#Base64Binary\">${nonce}</wsse:Nonce>`\n        + `<wsu:Created>${tokenCreated}</wsu:Created>`\n        + '</wsse:UsernameToken></wsse:Security></soapenv:Header>';\n\nreturn $input.all().map((item) => {\n    const { ws_senha, ed_chave, nonce, tokenCreated, timestampCreated, expires, wsId, data: passwordDigest, ...meta } = item.json;\n    let erro_config = null;\n    if (!meta.ws_url_pedido) erro_config = 'URL do WSDL \"Resultado de Exames\" não informada em Integrações';\n    else if (!ws_senha) erro_config = 'Informe a chave de acesso em Integrações';\n\n    const corpo = '<ser:resultadoExamesPorFuncionarioFicha><resultadoExame>'\n        + '<identificacaoWsVo>'\n        + tagSe('chaveAcesso', ws_senha)\n        + tagSe('codigoEmpresaPrincipal', meta.empresa_principal)\n        + tagSe('codigoResponsavel', meta.codigo_responsavel)\n        + '<homologacao>false</homologacao>'\n        + tagSe('codigoUsuario', meta.codigo_usuario)\n        + '</identificacaoWsVo>'\n        + '<resultadoExamesDadosWsVo>'\n        + tagSe('codigoExame', meta.exame_codigo)\n        + `<dataResultadoExame>${hojeBr()}</dataResultadoExame>`\n        + '</resultadoExamesDadosWsVo>'\n        + '<resultadoExamesIdentificacaoFuncionarioWsVo>'\n        + tagSe('codigoEmpresa', meta.codigo_empresa)\n        + tagSe('codigoFuncionario', meta.codigo_funcionario)\n        + `<dataFicha>${hojeBr()}</dataFicha>`\n        + tagSe('tipoeExame', meta.tipo_exame)\n        + '</resultadoExamesIdentificacaoFuncionarioWsVo>'\n        + '</resultadoExame></ser:resultadoExamesPorFuncionarioFicha>';\n\n    const soapXml = '<soapenv:Envelope xmlns:soapenv=\"http://schemas.xmlsoap.org/soap/envelope/\" xmlns:ser=\"http://services.soc.age.com/\">'\n        + cabecalhoWsSecurity(meta, passwordDigest, nonce, tokenCreated, timestampCreated, expires, wsId)\n        + `<soapenv:Body>${corpo}</soapenv:Body></soapenv:Envelope>`;\n\n    return { json: { exame: meta.exame_nome, erro_config, ws_url: erro_config ? '' : meta.ws_url_pedido, soapXml } };\n});"
+        "jsCode": "// resultadoExamesPorFuncionarioFicha: grava a data de resultado de um exame da ficha.\n// A chave de acesso vai no corpo (identificacaoWsVo.chaveAcesso, exigida pelo método)\n// e no WS-Security; não segue para os próximos nodes.\nconst FUSO = 'America/Sao_Paulo';\nconst escaparXml = (t) => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst hojeBr = () => new Intl.DateTimeFormat('pt-BR', { timeZone: FUSO, day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date());\nconst tagSe = (nome, valor) => (valor === null || valor === undefined || String(valor).trim() === '') ? '' : `<${nome}>${escaparXml(String(valor).trim())}</${nome}>`;\nconst cabecalhoWsSecurity = (meta, passwordDigest, nonce, tokenCreated, timestampCreated, expires, wsId) => meta.ws_security === false\n    ? '<soapenv:Header/>'\n    : '<soapenv:Header>'\n        + '<wsse:Security soapenv:mustUnderstand=\"1\" xmlns:wsse=\"http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd\" xmlns:wsu=\"http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-utility-1.0.xsd\">'\n        + `<wsu:Timestamp wsu:Id=\"TS-${wsId}\"><wsu:Created>${timestampCreated}</wsu:Created><wsu:Expires>${expires}</wsu:Expires></wsu:Timestamp>`\n        + `<wsse:UsernameToken wsu:Id=\"UsernameToken-${wsId}\">`\n        + `<wsse:Username>${escaparXml(String(meta.ws_username ?? '').trim())}</wsse:Username>`\n        + `<wsse:Password Type=\"http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-username-token-profile-1.0#PasswordDigest\">${passwordDigest}</wsse:Password>`\n        + `<wsse:Nonce EncodingType=\"http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-soap-message-security-1.0#Base64Binary\">${nonce}</wsse:Nonce>`\n        + `<wsu:Created>${tokenCreated}</wsu:Created>`\n        + '</wsse:UsernameToken></wsse:Security></soapenv:Header>';\n\nreturn $input.all().map((item) => {\n    const { ws_senha, ed_chave, ed_chave_convocacao, nonce, tokenCreated, timestampCreated, expires, wsId, data: passwordDigest, ...meta } = item.json;\n    let erro_config = null;\n    if (!meta.ws_url_pedido) erro_config = 'URL do WSDL \"Resultado de Exames\" não informada em Integrações';\n    else if (!ws_senha) erro_config = 'Informe a chave de acesso em Integrações';\n\n    const corpo = '<ser:resultadoExamesPorFuncionarioFicha><resultadoExame>'\n        + '<identificacaoWsVo>'\n        + tagSe('chaveAcesso', ws_senha)\n        + tagSe('codigoEmpresaPrincipal', meta.empresa_principal)\n        + tagSe('codigoResponsavel', meta.codigo_responsavel)\n        + '<homologacao>false</homologacao>'\n        + tagSe('codigoUsuario', meta.codigo_usuario)\n        + '</identificacaoWsVo>'\n        + '<resultadoExamesDadosWsVo>'\n        + tagSe('codigoExame', meta.exame_codigo)\n        + `<dataResultadoExame>${hojeBr()}</dataResultadoExame>`\n        + '</resultadoExamesDadosWsVo>'\n        + '<resultadoExamesIdentificacaoFuncionarioWsVo>'\n        + tagSe('codigoEmpresa', meta.codigo_empresa)\n        + tagSe('codigoFuncionario', meta.codigo_funcionario)\n        + `<dataFicha>${hojeBr()}</dataFicha>`\n        + tagSe('tipoeExame', meta.tipo_exame)\n        + '</resultadoExamesIdentificacaoFuncionarioWsVo>'\n        + '</resultadoExame></ser:resultadoExamesPorFuncionarioFicha>';\n\n    const soapXml = '<soapenv:Envelope xmlns:soapenv=\"http://schemas.xmlsoap.org/soap/envelope/\" xmlns:ser=\"http://services.soc.age.com/\">'\n        + cabecalhoWsSecurity(meta, passwordDigest, nonce, tokenCreated, timestampCreated, expires, wsId)\n        + `<soapenv:Body>${corpo}</soapenv:Body></soapenv:Envelope>`;\n\n    return { json: { exame: meta.exame_nome, erro_config, ws_url: erro_config ? '' : meta.ws_url_pedido, soapXml } };\n});"
       },
       "id": "7827544f-0bb9-4fec-bda9-dc0381f49c93",
       "name": "Monta SOAP do resultado",
@@ -513,6 +665,17 @@
       "main": [
         [
           {
+            "node": "Unidade",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Unidade": {
+      "main": [
+        [
+          {
             "node": "Monta chamada",
             "type": "main",
             "index": 0
@@ -576,6 +739,90 @@
       ]
     },
     "Interpreta resposta": {
+      "main": [
+        [
+          {
+            "node": "Consultar convocação?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consultar convocação?": {
+      "main": [
+        [
+          {
+            "node": "Monta convocação",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Criar pedido?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Monta convocação": {
+      "main": [
+        [
+          {
+            "node": "Prepara segurança da convocação",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepara segurança da convocação": {
+      "main": [
+        [
+          {
+            "node": "Crypto da convocação",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Crypto da convocação": {
+      "main": [
+        [
+          {
+            "node": "Monta SOAP da convocação",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Monta SOAP da convocação": {
+      "main": [
+        [
+          {
+            "node": "WS Convocação de Exames",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "WS Convocação de Exames": {
+      "main": [
+        [
+          {
+            "node": "Interpreta convocação",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Interpreta convocação": {
       "main": [
         [
           {

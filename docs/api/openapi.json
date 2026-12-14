@@ -1162,7 +1162,7 @@
           "Webhooks n8n (internos)"
         ],
         "summary": "Workflow totem_soc",
-        "description": "Ficha do dia (Exporta Dados Pedido de Exame), cadastro de funcionário por CPF (Exporta Dados) e criação de ficha (Exporta Dados Convocação de Exames no periódico ou Exames do Funcionário nos outros tipos + incluirPedidoExame + data de resultado por resultadoExamesPorFuncionarioFicha) para o totem.\n\nURL completa configurada no servidor do ERP em `N8N_WEBHOOK_TOTEM_URL`. Host do n8n não publicado nesta especificação.",
+        "description": "Ficha do dia (Exporta Dados Pedido de Exame), cadastro de funcionário por CPF (Exporta Dados) e criação de ficha (Exporta Dados Exames do Funcionário e, fora do admissional, Convocação de Exames + incluirPedidoExame + data de resultado por resultadoExamesPorFuncionarioFicha) para o totem.\n\nURL completa configurada no servidor do ERP em `N8N_WEBHOOK_TOTEM_URL`. Host do n8n não publicado nesta especificação.",
         "servers": [
           {
             "url": "https://{hostWebhookN8n}",
@@ -1318,10 +1318,34 @@
                         }
                       }
                     },
+                    "exames_vigentes": {
+                      "type": "array",
+                      "description": "incluir_pedido: exames do funcionário que ficaram de fora por vencerem depois do fim do mês da antecedência",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "codigo": {
+                            "type": "string"
+                          },
+                          "nome": {
+                            "type": "string"
+                          },
+                          "refazer_em": {
+                            "type": "string",
+                            "description": "dd/mm/aaaa"
+                          }
+                        }
+                      }
+                    },
                     "periodo_convocacao": {
                       "type": "string",
                       "nullable": true,
-                      "description": "incluir_pedido no periódico: mês/ano (mm/aaaa) usado na Convocação de Exames; os exames vencidos e a vencer até esse mês entram no pedido"
+                      "description": "incluir_pedido fora do admissional: mês/ano (mm/aaaa) = mês atual + antecedência da unidade, usado na Convocação de Exames e como limite da data de refazer"
+                    },
+                    "aviso_convocacao": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "incluir_pedido: motivo de a Convocação de Exames não ter sido usada (o filtro seguiu só pela data de refazer)"
                     }
                   }
                 }
