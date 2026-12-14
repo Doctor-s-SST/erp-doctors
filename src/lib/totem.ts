@@ -51,6 +51,15 @@ const TEXTO_MOTIVO: Record<MotivoRecepcao, string> = {
     falha_sistema: "falha no sistema",
 }
 
+/**
+ * Aviso do atendimento criado pelo totem para a recepção (atendimentos.alertas_totem,
+ * ícone na Chamada de Senhas). A tela do totem não mostra.
+ */
+export type AlertaTotem = {
+    tipo: "demissional" | "sem_medico" | "exames_fora_kanban" | "data_resultado"
+    texto: string
+}
+
 export type RespostaConsulta =
     | { situacao: "cpf_invalido" }
     | { situacao: "ja_registrado"; primeiroNome: string | null }
@@ -110,7 +119,17 @@ export type ServicosSoc = {
      * Cria a ficha (pedido de exame) e devolve o sequencial e os nomes dos exames
      * enviados; null = não configurado.
      */
-    incluirPedidoExame: ((p: { codigoEmpresa: string; codigoFuncionario: string; tipoExame: number }) => Promise<{ sequencial: string; exames: string[] }>) | null
+    incluirPedidoExame: ((p: { codigoEmpresa: string; codigoFuncionario: string; tipoExame: number }) => Promise<PedidoCriado>) | null
+}
+
+/** Resultado do incluirPedidoExame (fluxo totem_soc). */
+export type PedidoCriado = {
+    sequencial: string
+    exames: string[]
+    /** Ficha criada sem médico (código do médico vazio em Integrações). */
+    semMedico: boolean
+    /** Exames em que a data de resultado não foi gravada no SOC. */
+    falhasResultado: { exame: string; erro: string }[]
 }
 
 type DadosFicha = {
@@ -129,6 +148,7 @@ type DadosFicha = {
     exames: { exame: string; data: unknown }[]
     especialidades: Especialidade[]
     encaixe: boolean
+    alertas: AlertaTotem[]
 }
 
 // ---------------------------------------------------------------- utilitários
@@ -268,6 +288,26 @@ async function gerarSenha(supabase: SupabaseClient, unidadeId: string, preferenc
     return atendimento.id as string
 }
 
+/** Avisos da ficha para a recepção, sem repetir o tipo; demissional pelo tipo de exame. */
+function alertasDaFicha(ficha: DadosFicha): AlertaTotem[] {
+    const alertas = [...ficha.alertas]
+    if (normalizarTexto(ficha.tipoExame).includes("DEMISSIONAL")) {
+        alertas.unshift({ tipo: "demissional", texto: "Demissional: inativar o funcionário no SOC" })
+    }
+    return Array.from(new Map(alertas.map((a) => [a.tipo, a])).values())
+}
+
+/**
+ * Grava os avisos no atendimento (atendimentos.alertas_totem). Falha aqui não
+ * impede o atendimento (ex.: migração 2026-12-14_totem_alertas.sql não rodada).
+ */
+async function gravarAlertas(supabase: SupabaseClient, atendimentoId: string, ficha: DadosFicha): Promise<void> {
+    const alertas = alertasDaFicha(ficha)
+    if (alertas.length === 0) return
+    const { error } = await supabase.from("atendimentos").update({ alertas_totem: alertas }).eq("id", atendimentoId)
+    if (error) console.error("Totem: erro ao gravar os alertas do atendimento:", error)
+}
+
 /**
  * Cria o atendimento com a ficha. Com `encaminhar`, conclui a recepção (vai às
  * salas); sem, fica aguardando a recepção, já com o nome.
@@ -304,6 +344,8 @@ async function registrarAtendimento(
         p_codigo_funcionario: ficha.codigoFuncionario,
     })
     if (erroFicha) throw erroFicha
+
+    await gravarAlertas(supabase, atendimentoId, ficha)
 
     if (!encaminhar) return
     const { error: erroFinal } = await supabase.rpc("finalizar_recepcao_novo", {
@@ -350,6 +392,10 @@ async function analisarFicha(
         exames: [],
         especialidades: [],
         encaixe: false,
+        // Como na recepção: ficha sem médico responsável pelo PCMSO.
+        alertas: "medico_coordenador" in dados && !texto(dados.medico_coordenador)
+            ? [{ tipo: "sem_medico", texto: "Ficha sem médico responsável pelo PCMSO" }]
+            : [],
     }
 
     if (texto(dados.cpf).replace(/\D/g, "") !== cpf) return { ok: false, motivo: "ficha_divergente", ficha: null }
@@ -383,6 +429,16 @@ async function escolherSalas(
     const exames = examesRecebidos.filter((ex) => oficiais.has(normalizarTexto(ex.exame)))
 
     const especialidades = (especialidadesData || []) as Especialidade[]
+    // Exames da ficha sem sala: não cadastrados ou sem especialidade da unidade (Kanban).
+    const comSala = new Set(especialidades.flatMap((esp) => (esp.exames || []).map((ex) => normalizarTexto(ex.nome))))
+    const foraDoKanban = examesRecebidos.map((ex) => texto(ex.exame)).filter((nome) => nome && !comSala.has(normalizarTexto(nome)))
+    if (foraDoKanban.length > 0) {
+        base = {
+            ...base,
+            alertas: [...base.alertas, { tipo: "exames_fora_kanban", texto: `Exames sem sala no Kanban: ${Array.from(new Set(foraDoKanban)).join(", ")}` }],
+        }
+    }
+
     const nomesExames = new Set(exames.map((e) => normalizarTexto(e.exame)))
     const triagem = especialidades.find((e) => e.nome.toLowerCase().includes("triagem"))
     const porExame = especialidades.filter((esp) => esp.exames?.some((ex) => nomesExames.has(normalizarTexto(ex.nome))))
@@ -410,6 +466,7 @@ function fichaDaAgenda(cpf: string, agendado: LinhaAgenda): DadosFicha {
         exames: [],
         especialidades: [],
         encaixe: false,
+        alertas: [],
     }
 }
 
@@ -430,6 +487,7 @@ function fichaDoCadastro(cpf: string, f: FuncionarioSoc): DadosFicha {
         exames: [],
         especialidades: [],
         encaixe: true,
+        alertas: [],
     }
 }
 
@@ -532,7 +590,7 @@ export async function confirmarTotem(
         if (!tipoExame) return aguardarRecepcao("tipo_exame_desconhecido", fichaBasica)
         if (!codigoEmpresa || !codigoFuncionario) return aguardarRecepcao("sem_ficha", fichaBasica)
 
-        let pedido: { sequencial: string; exames: string[] }
+        let pedido: PedidoCriado
         try {
             pedido = await soc.incluirPedidoExame({ codigoEmpresa, codigoFuncionario, tipoExame })
         } catch (error) {
@@ -543,7 +601,12 @@ export async function confirmarTotem(
         // A importação por sequencial (workflow da recepção) não acha a ficha recém-criada,
         // que ainda não tem data de resultado nos exames: a ficha é montada com o cadastro
         // do SOC por CPF (setor, cargo, nascimento) e os exames enviados no pedido.
-        let dados: DadosFicha = { ...fichaBasica, sequencial: pedido.sequencial }
+        const alertasPedido: AlertaTotem[] = []
+        if (pedido.semMedico) alertasPedido.push({ tipo: "sem_medico", texto: "Ficha criada no SOC sem médico (código do médico vazio em Integrações)" })
+        if (pedido.falhasResultado.length > 0) {
+            alertasPedido.push({ tipo: "data_resultado", texto: `Data de resultado não gravada no SOC: ${pedido.falhasResultado.map((f) => f.exame).join(", ")}` })
+        }
+        let dados: DadosFicha = { ...fichaBasica, sequencial: pedido.sequencial, alertas: [...fichaBasica.alertas, ...alertasPedido] }
         if (soc.cadastroPorCpf) {
             try {
                 const cadastro = (await soc.cadastroPorCpf(cpf))

@@ -1342,6 +1342,17 @@
                       "nullable": true,
                       "description": "incluir_pedido fora do admissional: mês/ano (mm/aaaa) = mês atual + antecedência da unidade, usado na Convocação de Exames e como limite da data de refazer"
                     },
+                    "exames_sem_data": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "incluir_pedido: exames que ficaram sem data de resultado por configuração da unidade (opção desligada ou lista sem data)"
+                    },
+                    "sem_medico": {
+                      "type": "boolean",
+                      "description": "incluir_pedido: ficha criada sem médico (código do médico vazio em Integrações)"
+                    },
                     "aviso_convocacao": {
                       "type": "string",
                       "nullable": true,

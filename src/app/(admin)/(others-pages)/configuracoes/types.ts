@@ -86,4 +86,6 @@ export interface UnidadeConfiguracao {
     prioridade_fila?: "chegada" | "agendamento" | null;
     totem_meses_antecedencia?: number | null;
     totem_exames_padrao?: string[] | null;
+    totem_gravar_data_resultado?: boolean | null;
+    totem_exames_sem_data_resultado?: string[] | null;
 }
