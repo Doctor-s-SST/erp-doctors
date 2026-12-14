@@ -18,12 +18,17 @@ import {
     Save,
     ShieldCheck,
     ImageIcon,
+    MonitorSmartphone,
+    Plus,
+    X,
 } from "lucide-react";
 
 import { toast } from "sonner";
 import type { UnidadeConfiguracao } from "../types";
 import { formatarCEP, formatarCNPJ, somenteNumeros, validarArquivoLogo } from "./utils";
 import { mensagemErroConfiguracao } from "../utils";
+
+type Aba = "empresa" | "atendimento" | "totem";
 
 export default function UnidadeConfigPage() {
     const [loading, setLoading] = useState(true);
@@ -36,17 +41,21 @@ export default function UnidadeConfigPage() {
 
     // Abas da configuração: dados da empresa ou parâmetros do atendimento.
     // As duas compartilham o mesmo formulário e o mesmo botão Salvar.
-    // A aba fica no endereço (#atendimento) para continuar aberta depois do
+    // A aba fica no endereço (#atendimento, #totem) para continuar aberta depois do
     // recarregamento que o Salvar faz. O servidor sempre mostra o carregando
     // primeiro, então ler o endereço aqui não gera diferença na hidratação.
-    const [aba, setAba] = useState<"empresa" | "atendimento">(() =>
-        typeof window !== "undefined" && window.location.hash === "#atendimento" ? "atendimento" : "empresa"
-    );
+    const [aba, setAba] = useState<Aba>(() => {
+        const hash = typeof window !== "undefined" ? window.location.hash.slice(1) : "";
+        return hash === "atendimento" || hash === "totem" ? hash : "empresa";
+    });
 
-    const trocarAba = (valor: "empresa" | "atendimento") => {
+    const trocarAba = (valor: Aba) => {
         setAba(valor);
-        window.history.replaceState(null, "", valor === "atendimento" ? "#atendimento" : window.location.pathname);
+        window.history.replaceState(null, "", valor === "empresa" ? window.location.pathname : `#${valor}`);
     };
+
+    // Exame padrão do totem sendo digitado (antes de "Adicionar").
+    const [novoExamePadrao, setNovoExamePadrao] = useState("");
 
     const [form, setForm] = useState({
         nome: "",
@@ -72,6 +81,8 @@ export default function UnidadeConfigPage() {
         alerta_recepcao_prolongada_ativo: true,
         tempo_finalizacao_encaixe_minutos: "30",
         prioridade_fila: "chegada" as "chegada" | "agendamento",
+        totem_meses_antecedencia: "1",
+        totem_exames_padrao: ["clínico"] as string[],
     });
 
     // =========================================
@@ -134,6 +145,8 @@ export default function UnidadeConfigPage() {
                 alerta_recepcao_prolongada_ativo: unidadeData.alerta_recepcao_prolongada_ativo ?? true,
                 tempo_finalizacao_encaixe_minutos: String(unidadeData.tempo_finalizacao_encaixe_minutos ?? 30),
                 prioridade_fila: unidadeData.prioridade_fila === "agendamento" ? "agendamento" : "chegada",
+                totem_meses_antecedencia: String(unidadeData.totem_meses_antecedencia ?? 1),
+                totem_exames_padrao: Array.isArray(unidadeData.totem_exames_padrao) ? unidadeData.totem_exames_padrao : ["clínico"],
             });
         } catch (error: unknown) {
             toast.error(mensagemErroConfiguracao(error));
@@ -283,6 +296,12 @@ export default function UnidadeConfigPage() {
                 return;
             }
 
+            const mesesAntecedencia = Number(form.totem_meses_antecedencia);
+            if (!Number.isInteger(mesesAntecedencia) || mesesAntecedencia < 0 || mesesAntecedencia > 24) {
+                toast.error("A antecedência do totem deve ser um número inteiro entre 0 e 24 meses.");
+                return;
+            }
+
             setSaving(true);
 
             const { error } = await supabase
@@ -315,6 +334,8 @@ export default function UnidadeConfigPage() {
                     alerta_recepcao_prolongada_ativo: form.alerta_recepcao_prolongada_ativo,
                     tempo_finalizacao_encaixe_minutos: tempoEncaixe,
                     prioridade_fila: form.prioridade_fila,
+                    totem_meses_antecedencia: mesesAntecedencia,
+                    totem_exames_padrao: form.totem_exames_padrao,
                 })
                 .eq("id", unidade.id);
 
@@ -327,6 +348,16 @@ export default function UnidadeConfigPage() {
         } finally {
             setSaving(false);
         }
+    };
+
+    const adicionarExamePadrao = () => {
+        const valor = novoExamePadrao.trim();
+        if (!valor) return;
+        const chave = valor.toLowerCase();
+        if (!form.totem_exames_padrao.some((e) => e.toLowerCase() === chave)) {
+            setForm({ ...form, totem_exames_padrao: [...form.totem_exames_padrao, valor] });
+        }
+        setNovoExamePadrao("");
     };
 
     const buscarCep = async (cep: string) => {
@@ -390,7 +421,7 @@ export default function UnidadeConfigPage() {
 
                     <Tabs
                         value={aba}
-                        onValueChange={(valor) => trocarAba(valor as "empresa" | "atendimento")}
+                        onValueChange={(valor) => trocarAba(valor as Aba)}
                         className="bg-gray-800 p-1 rounded-lg border border-gray-700"
                     >
                         <TabsList className="bg-transparent h-8 gap-1">
@@ -401,6 +432,10 @@ export default function UnidadeConfigPage() {
                             <TabsTrigger value="atendimento" className="data-[state=active]:bg-amber-600 text-[10px] uppercase text-white font-bold">
                                 <Clock className="w-3.5 h-3.5 mr-1" />
                                 Atendimento
+                            </TabsTrigger>
+                            <TabsTrigger value="totem" className="data-[state=active]:bg-blue-600 text-[10px] uppercase text-white font-bold">
+                                <MonitorSmartphone className="w-3.5 h-3.5 mr-1" />
+                                Totem
                             </TabsTrigger>
                         </TabsList>
                     </Tabs>
@@ -1014,6 +1049,91 @@ export default function UnidadeConfigPage() {
                                         </p>
                                     </div>
                                 </div>
+                            </div>
+                        </div>
+                        )}
+
+                        {/* ABA TOTEM: EXAMES DA FICHA CRIADA PELO TOTEM */}
+                        {aba === "totem" && (
+                        <div className="space-y-6 px-6 py-6">
+                            <div>
+                                <div className="flex items-center gap-2">
+                                    <MonitorSmartphone className="w-4 h-4 text-blue-500" />
+                                    <h2 className="text-[11px] font-black uppercase tracking-widest text-slate-500">
+                                        Exames da ficha criada pelo totem
+                                    </h2>
+                                </div>
+                                <p className="text-[11px] text-slate-500">
+                                    Quando o agendado chega sem ficha do dia, o totem cria a ficha no SOC. Os exames vêm do Exporta Dados Exames do Funcionário (todos os exames do funcionário pelos riscos, no tipo de exame) e entram só os que ainda não foram feitos, os vencidos, os que vencem dentro da antecedência abaixo, os pendentes na Convocação de Exames e os exames padrão. No admissional entram todos.
+                                </p>
+                            </div>
+
+                            <div className="lg:max-w-[16rem]">
+                                <label className="text-[10px] font-black uppercase text-slate-500">
+                                    Antecipar exames que vencem em até (meses)
+                                </label>
+                                <Input
+                                    type="number"
+                                    min={0}
+                                    max={24}
+                                    step={1}
+                                    value={form.totem_meses_antecedencia}
+                                    onChange={(e) => setForm({ ...form, totem_meses_antecedencia: e.target.value })}
+                                    className="h-12"
+                                />
+                                <p className="mt-1 text-[10px] text-slate-400">
+                                    Conta até o fim do mês. Ex.: 5 em dezembro antecipa o que vence até maio. 0 = só vencidos e os que vencem neste mês.
+                                </p>
+                            </div>
+
+                            <div className="space-y-2 lg:max-w-xl">
+                                <label className="text-[10px] font-black uppercase text-slate-500">
+                                    Exames padrão (entram sempre)
+                                </label>
+                                <div className="flex gap-2">
+                                    <Input
+                                        placeholder="Código SOC ou parte do nome (ex.: clínico)"
+                                        value={novoExamePadrao}
+                                        onChange={(e) => setNovoExamePadrao(e.target.value)}
+                                        onKeyDown={(e) => {
+                                            if (e.key === "Enter") {
+                                                e.preventDefault();
+                                                adicionarExamePadrao();
+                                            }
+                                        }}
+                                        className="h-12"
+                                    />
+                                    <Button type="button" variant="outline" onClick={adicionarExamePadrao} className="h-12">
+                                        <Plus className="w-4 h-4 mr-1" />
+                                        Adicionar
+                                    </Button>
+                                </div>
+                                <div className="flex flex-wrap gap-2">
+                                    {form.totem_exames_padrao.length === 0 && (
+                                        <span className="text-[11px] text-slate-400">Nenhum exame padrão.</span>
+                                    )}
+                                    {form.totem_exames_padrao.map((exame) => (
+                                        <span
+                                            key={exame}
+                                            className="flex items-center gap-1 rounded-lg border border-gray-200 px-3 py-1.5 text-[11px] font-bold text-slate-700 dark:border-gray-800 dark:text-slate-200"
+                                        >
+                                            {exame}
+                                            <button
+                                                type="button"
+                                                aria-label={`Remover ${exame}`}
+                                                onClick={() =>
+                                                    setForm({ ...form, totem_exames_padrao: form.totem_exames_padrao.filter((e) => e !== exame) })
+                                                }
+                                                className="text-slate-400 hover:text-red-500"
+                                            >
+                                                <X className="w-3.5 h-3.5" />
+                                            </button>
+                                        </span>
+                                    ))}
+                                </div>
+                                <p className="text-[10px] text-slate-400">
+                                    Só entram se fizerem parte dos exames do funcionário. O nome é comparado sem acento e sem diferenciar maiúsculas.
+                                </p>
                             </div>
                         </div>
                         )}

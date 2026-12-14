@@ -4174,18 +4174,24 @@ CREATE TABLE public.unidades (
     alerta_recepcao_prolongada_ativo boolean DEFAULT true NOT NULL,
     tempo_finalizacao_encaixe_minutos smallint DEFAULT 30 NOT NULL,
     prioridade_fila text DEFAULT 'chegada'::text NOT NULL,
+    totem_meses_antecedencia smallint DEFAULT 1 NOT NULL,
+    totem_exames_padrao text[] DEFAULT ARRAY['clínico'::text] NOT NULL,
     CONSTRAINT unidades_prioridade_fila_check CHECK ((prioridade_fila = ANY (ARRAY['chegada'::text, 'agendamento'::text]))),
     CONSTRAINT unidades_tempo_finalizacao_encaixe_minutos_check CHECK (((tempo_finalizacao_encaixe_minutos >= 1) AND (tempo_finalizacao_encaixe_minutos <= 240))),
     CONSTRAINT unidades_tempo_alerta_espera_minutos_check CHECK (((tempo_alerta_espera_minutos >= 1) AND (tempo_alerta_espera_minutos <= 600))),
     CONSTRAINT unidades_tempo_alerta_atendimento_minutos_check CHECK (((tempo_alerta_atendimento_minutos >= 1) AND (tempo_alerta_atendimento_minutos <= 600))),
     CONSTRAINT unidades_tempo_meta_recepcao_minutos_check CHECK (((tempo_meta_recepcao_minutos IS NULL) OR (tempo_meta_recepcao_minutos > (0)::numeric))),
-    CONSTRAINT unidades_tolerancia_meta_recepcao_percentual_check CHECK (((tolerancia_meta_recepcao_percentual >= 0) AND (tolerancia_meta_recepcao_percentual <= 500)))
+    CONSTRAINT unidades_tolerancia_meta_recepcao_percentual_check CHECK (((tolerancia_meta_recepcao_percentual >= 0) AND (tolerancia_meta_recepcao_percentual <= 500))),
+    CONSTRAINT unidades_totem_meses_antecedencia_check CHECK (((totem_meses_antecedencia >= 0) AND (totem_meses_antecedencia <= 24)))
 );
 
 
 --
 -- Name: COLUMN unidades.tempo_meta_recepcao_minutos; Type: COMMENT; Schema: public; Owner: -
 --
+
+COMMENT ON COLUMN public.unidades.totem_meses_antecedencia IS 'Totem: meses de antecedência para antecipar exames (vence até o fim do mês atual + N entra no pedido). 0 = só os do mês atual e vencidos.';
+COMMENT ON COLUMN public.unidades.totem_exames_padrao IS 'Totem: exames que entram sempre no pedido (código SOC ou parte do nome, sem acento/maiúscula). Ex.: clínico.';
 
 COMMENT ON COLUMN public.unidades.tempo_meta_recepcao_minutos IS 'Meta de tempo de atendimento da recepção (min) no farol da Gestão de Tempo; vazio = sem farol.';
 
