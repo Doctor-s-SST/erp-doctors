@@ -5,6 +5,7 @@ import { NextResponse, type NextRequest } from "next/server"
 const ROUTE_PERMISSIONS: Record<string, string[]> = {
   "/sistema-filas/kanban": ["admin"],
   "/painel-senhas": ["admin", "painel"],
+  "/totem": ["admin", "totem"],
   "/sistema-filas/senhas-recepcao": ["admin", "recepcao", "especialista", "painel"],
   "/sistema-filas/relatorios/": ["admin", "painel", "recepcao", "operador", "especialista"],
   "/aso/": ["admin", "operador", "especialista", "recepcao"],
@@ -28,6 +29,7 @@ function getRedirectByRole(role?: string, especialidade_id?: string) {
   if (role === "admin") return "/dashboards/atendimento"
   if (role === "recepcao") return "/sistema-filas/senhas-recepcao"
   if (role === "painel") return "/painel-senhas"
+  if (role === "totem") return "/totem"
   if (role === "operador") return "/aso/aso-pendente"
   if (role === "especialista") {
     return especialidade_id

@@ -29,6 +29,8 @@ import { BuscaAgendado } from "@/components/recepcao/BuscaAgendado"
 import { HorarioAgendado, OrdemFila } from "@/components/recepcao/HorarioAgendado"
 import { compararPrioridadeAgendamento, idsComPrioridade, type Agendamento } from "@/lib/agendamentos"
 import { useAgendamentosFila } from "@/hooks/useAgendamentosFila"
+import { useAlertasTotem } from "@/hooks/useAlertasTotem"
+import { AlertasTotem } from "@/components/recepcao/AlertasTotem"
 import type {
     AtendimentoRecepcao as Atendimento,
     ConfigOrdenacaoRecepcao as ConfigOrdenacao,
@@ -84,6 +86,9 @@ export default function RecepcaoPage() {
         unidadeId,
         data.filter((item) => item.ficha_preenchida || !!item.nome).length
     )
+    // Alertas dos atendimentos criados pelo totem (demissional, sem médico, exames sem sala...).
+    // Gatilho: quantas senhas existem (senha nova do totem).
+    const alertasTotem = useAlertasTotem(unidadeId, data.length)
     const [profile, setProfile] = useState<ProfileRecepcao>({});
 
 
@@ -1312,6 +1317,8 @@ export default function RecepcaoPage() {
                                                                 horarios={agendamentosFila.horarios}
                                                                 prioridade={prioritarios.has(item.id)}
                                                             />
+
+                                                            {!isEncerrado && <AlertasTotem alertas={alertasTotem[item.id]} />}
 
                                                             {/* Feedback visual de que a ficha foi salva */}
                                                             {fichaPronta && !isEncerrado && (

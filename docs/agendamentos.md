@@ -47,7 +47,7 @@ Uma linha por unidade, data, empresa e funcionário. Guarda só o necessário pa
 | Campo | Origem / uso |
 |---|---|
 | `data`, `horario`, `codigo_agendamento`, `atendido_soc` | ED1 (data) e ED2 (horário, código, atendido) |
-| `codigo_empresa`, `nome_empresa`, `codigo_funcionario`, `nome`, `cpf`, `tipo_compromisso` | ED1 |
+| `codigo_empresa`, `nome_empresa`, `codigo_funcionario`, `nome`, `cpf`, `tipo_compromisso` | ED1 (`TIPOCOMPROMISSO`: 1 é Admissional e 2 é Periódico; a documentação do SOC traz os dois trocados) |
 | `sequencial_ficha` | Pedido de Exame |
 | `atendimento_id`, `vinculado_em` | vínculo com o atendimento (ver "Vínculo com o atendimento") |
 | `removido_soc_em` | o agendamento deixou de vir do SOC (cancelado ou remarcado); volta a nulo se reaparecer |

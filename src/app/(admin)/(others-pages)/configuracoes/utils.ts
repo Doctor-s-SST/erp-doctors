@@ -5,6 +5,7 @@ export const ROLE_COLORS: Record<string, { bg: string; light: string; text: stri
     recepcao: { bg: "bg-orange-500", light: "bg-orange-500/10", text: "text-orange-500", border: "hover:border-orange-500/30" },
     especialista: { bg: "bg-emerald-500", light: "bg-emerald-500/10", text: "text-emerald-500", border: "hover:border-emerald-500/30" },
     painel: { bg: "bg-yellow-500", light: "bg-yellow-500/10", text: "text-yellow-500", border: "hover:border-yellow-500/30" },
+    totem: { bg: "bg-violet-500", light: "bg-violet-500/10", text: "text-violet-500", border: "hover:border-violet-500/30" },
     operador: { bg: "bg-red-500", light: "bg-red-500/10", text: "text-red-500", border: "hover:border-red-500/30" },
     all: { bg: "bg-gray-900", light: "bg-slate-100", text: "text-slate-600" },
 };
@@ -15,6 +16,7 @@ const ROLE_ORDER: Record<string, number> = {
     especialista: 3,
     operador: 4,
     painel: 5,
+    totem: 6,
 };
 
 export function ordenarUsuarios(usuarios: UsuarioConfiguracao[]): UsuarioConfiguracao[] {

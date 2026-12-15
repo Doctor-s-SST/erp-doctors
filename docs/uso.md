@@ -24,7 +24,7 @@ Opera relatórios, grupos e o módulo ASO conforme permissão. Em **Gestão de A
 
 ## Painel
 
-O perfil painel acessa a exibição de chamadas na TV. A voz (anúncio do andar e do térreo) é configurada em **Configurações do Painel**.
+O perfil totem abre direto o autoatendimento (`/totem`), para o funcionário registrar a chegada pelo CPF. O perfil painel acessa a exibição de chamadas na TV. A voz (anúncio do andar e do térreo) é configurada em **Configurações do Painel**.
 
 ## Administrador
 

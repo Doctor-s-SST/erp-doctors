@@ -18,12 +18,16 @@ import {
     Save,
     ShieldCheck,
     ImageIcon,
+    MonitorSmartphone,
 } from "lucide-react";
 
 import { toast } from "sonner";
 import type { UnidadeConfiguracao } from "../types";
 import { formatarCEP, formatarCNPJ, somenteNumeros, validarArquivoLogo } from "./utils";
 import { mensagemErroConfiguracao } from "../utils";
+import { AbaTotem, juntarItens, type ListaTotem } from "./AbaTotem";
+
+type Aba = "empresa" | "atendimento" | "totem";
 
 export default function UnidadeConfigPage() {
     const [loading, setLoading] = useState(true);
@@ -36,17 +40,25 @@ export default function UnidadeConfigPage() {
 
     // Abas da configuração: dados da empresa ou parâmetros do atendimento.
     // As duas compartilham o mesmo formulário e o mesmo botão Salvar.
-    // A aba fica no endereço (#atendimento) para continuar aberta depois do
+    // A aba fica no endereço (#atendimento, #totem) para continuar aberta depois do
     // recarregamento que o Salvar faz. O servidor sempre mostra o carregando
     // primeiro, então ler o endereço aqui não gera diferença na hidratação.
-    const [aba, setAba] = useState<"empresa" | "atendimento">(() =>
-        typeof window !== "undefined" && window.location.hash === "#atendimento" ? "atendimento" : "empresa"
-    );
+    const [aba, setAba] = useState<Aba>(() => {
+        const hash = typeof window !== "undefined" ? window.location.hash.slice(1) : "";
+        return hash === "atendimento" || hash === "totem" ? hash : "empresa";
+    });
 
-    const trocarAba = (valor: "empresa" | "atendimento") => {
+    const trocarAba = (valor: Aba) => {
         setAba(valor);
-        window.history.replaceState(null, "", valor === "atendimento" ? "#atendimento" : window.location.pathname);
+        window.history.replaceState(null, "", valor === "empresa" ? window.location.pathname : `#${valor}`);
     };
+
+    // Texto das listas do totem ainda sem "Adicionar": o Salvar também inclui.
+    const [digitadoTotem, setDigitadoTotem] = useState<Record<ListaTotem, string>>({
+        totem_exames_padrao: "",
+        totem_exames_sem_data_resultado: "",
+        totem_riscos_formulario: "",
+    });
 
     const [form, setForm] = useState({
         nome: "",
@@ -72,6 +84,11 @@ export default function UnidadeConfigPage() {
         alerta_recepcao_prolongada_ativo: true,
         tempo_finalizacao_encaixe_minutos: "30",
         prioridade_fila: "chegada" as "chegada" | "agendamento",
+        totem_meses_antecedencia: "1",
+        totem_exames_padrao: ["clínico"] as string[],
+        totem_gravar_data_resultado: true,
+        totem_exames_sem_data_resultado: [] as string[],
+        totem_riscos_formulario: [] as string[],
     });
 
     // =========================================
@@ -134,6 +151,11 @@ export default function UnidadeConfigPage() {
                 alerta_recepcao_prolongada_ativo: unidadeData.alerta_recepcao_prolongada_ativo ?? true,
                 tempo_finalizacao_encaixe_minutos: String(unidadeData.tempo_finalizacao_encaixe_minutos ?? 30),
                 prioridade_fila: unidadeData.prioridade_fila === "agendamento" ? "agendamento" : "chegada",
+                totem_meses_antecedencia: String(unidadeData.totem_meses_antecedencia ?? 1),
+                totem_exames_padrao: Array.isArray(unidadeData.totem_exames_padrao) ? unidadeData.totem_exames_padrao : ["clínico"],
+                totem_gravar_data_resultado: unidadeData.totem_gravar_data_resultado ?? true,
+                totem_exames_sem_data_resultado: Array.isArray(unidadeData.totem_exames_sem_data_resultado) ? unidadeData.totem_exames_sem_data_resultado : [],
+                totem_riscos_formulario: Array.isArray(unidadeData.totem_riscos_formulario) ? unidadeData.totem_riscos_formulario : [],
             });
         } catch (error: unknown) {
             toast.error(mensagemErroConfiguracao(error));
@@ -283,6 +305,12 @@ export default function UnidadeConfigPage() {
                 return;
             }
 
+            const mesesAntecedencia = Number(form.totem_meses_antecedencia);
+            if (!Number.isInteger(mesesAntecedencia) || mesesAntecedencia < 0 || mesesAntecedencia > 24) {
+                toast.error("A antecedência do totem deve ser um número inteiro entre 0 e 24 meses.");
+                return;
+            }
+
             setSaving(true);
 
             const { error } = await supabase
@@ -315,6 +343,11 @@ export default function UnidadeConfigPage() {
                     alerta_recepcao_prolongada_ativo: form.alerta_recepcao_prolongada_ativo,
                     tempo_finalizacao_encaixe_minutos: tempoEncaixe,
                     prioridade_fila: form.prioridade_fila,
+                    totem_meses_antecedencia: mesesAntecedencia,
+                    totem_exames_padrao: juntarItens(form.totem_exames_padrao, digitadoTotem.totem_exames_padrao),
+                    totem_gravar_data_resultado: form.totem_gravar_data_resultado,
+                    totem_exames_sem_data_resultado: juntarItens(form.totem_exames_sem_data_resultado, digitadoTotem.totem_exames_sem_data_resultado),
+                    totem_riscos_formulario: juntarItens(form.totem_riscos_formulario, digitadoTotem.totem_riscos_formulario),
                 })
                 .eq("id", unidade.id);
 
@@ -390,7 +423,7 @@ export default function UnidadeConfigPage() {
 
                     <Tabs
                         value={aba}
-                        onValueChange={(valor) => trocarAba(valor as "empresa" | "atendimento")}
+                        onValueChange={(valor) => trocarAba(valor as Aba)}
                         className="bg-gray-800 p-1 rounded-lg border border-gray-700"
                     >
                         <TabsList className="bg-transparent h-8 gap-1">
@@ -401,6 +434,10 @@ export default function UnidadeConfigPage() {
                             <TabsTrigger value="atendimento" className="data-[state=active]:bg-amber-600 text-[10px] uppercase text-white font-bold">
                                 <Clock className="w-3.5 h-3.5 mr-1" />
                                 Atendimento
+                            </TabsTrigger>
+                            <TabsTrigger value="totem" className="data-[state=active]:bg-blue-600 text-[10px] uppercase text-white font-bold">
+                                <MonitorSmartphone className="w-3.5 h-3.5 mr-1" />
+                                Totem
                             </TabsTrigger>
                         </TabsList>
                     </Tabs>
@@ -1016,6 +1053,16 @@ export default function UnidadeConfigPage() {
                                 </div>
                             </div>
                         </div>
+                        )}
+
+                        {/* ABA TOTEM */}
+                        {aba === "totem" && (
+                            <AbaTotem
+                                form={form}
+                                onMudar={(campos) => setForm((prev) => ({ ...prev, ...campos }))}
+                                digitado={digitadoTotem}
+                                onDigitar={(lista, valor) => setDigitadoTotem((prev) => ({ ...prev, [lista]: valor }))}
+                            />
                         )}
 
                         {/* FOOTER */}

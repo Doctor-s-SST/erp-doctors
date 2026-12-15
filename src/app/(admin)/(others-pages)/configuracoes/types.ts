@@ -84,4 +84,9 @@ export interface UnidadeConfiguracao {
     alerta_recepcao_prolongada_ativo?: boolean | null;
     tempo_finalizacao_encaixe_minutos?: number | null;
     prioridade_fila?: "chegada" | "agendamento" | null;
+    totem_meses_antecedencia?: number | null;
+    totem_exames_padrao?: string[] | null;
+    totem_gravar_data_resultado?: boolean | null;
+    totem_exames_sem_data_resultado?: string[] | null;
+    totem_riscos_formulario?: string[] | null;
 }

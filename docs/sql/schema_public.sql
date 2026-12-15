@@ -3694,10 +3694,13 @@ CREATE TABLE public.atendimentos (
     tipo_exame text,
     finalizado_recepcao timestamp with time zone,
     status_teste text,
-    finaliza_recepcao_em timestamp with time zone
+    finaliza_recepcao_em timestamp with time zone,
+    alertas_totem jsonb
 );
 
 ALTER TABLE ONLY public.atendimentos REPLICA IDENTITY FULL;
+
+COMMENT ON COLUMN public.atendimentos.alertas_totem IS 'Avisos do atendimento criado pelo totem para a recepção: [{ tipo, texto }] (demissional, sem_medico, exames_fora_kanban, data_resultado, aso, formulario). Nulo = sem aviso.';
 
 
 --
@@ -4174,18 +4177,30 @@ CREATE TABLE public.unidades (
     alerta_recepcao_prolongada_ativo boolean DEFAULT true NOT NULL,
     tempo_finalizacao_encaixe_minutos smallint DEFAULT 30 NOT NULL,
     prioridade_fila text DEFAULT 'chegada'::text NOT NULL,
+    totem_meses_antecedencia smallint DEFAULT 1 NOT NULL,
+    totem_exames_padrao text[] DEFAULT ARRAY['clínico'::text] NOT NULL,
+    totem_gravar_data_resultado boolean DEFAULT true NOT NULL,
+    totem_exames_sem_data_resultado text[] DEFAULT '{}'::text[] NOT NULL,
+    totem_riscos_formulario text[] DEFAULT '{}'::text[] NOT NULL,
     CONSTRAINT unidades_prioridade_fila_check CHECK ((prioridade_fila = ANY (ARRAY['chegada'::text, 'agendamento'::text]))),
     CONSTRAINT unidades_tempo_finalizacao_encaixe_minutos_check CHECK (((tempo_finalizacao_encaixe_minutos >= 1) AND (tempo_finalizacao_encaixe_minutos <= 240))),
     CONSTRAINT unidades_tempo_alerta_espera_minutos_check CHECK (((tempo_alerta_espera_minutos >= 1) AND (tempo_alerta_espera_minutos <= 600))),
     CONSTRAINT unidades_tempo_alerta_atendimento_minutos_check CHECK (((tempo_alerta_atendimento_minutos >= 1) AND (tempo_alerta_atendimento_minutos <= 600))),
     CONSTRAINT unidades_tempo_meta_recepcao_minutos_check CHECK (((tempo_meta_recepcao_minutos IS NULL) OR (tempo_meta_recepcao_minutos > (0)::numeric))),
-    CONSTRAINT unidades_tolerancia_meta_recepcao_percentual_check CHECK (((tolerancia_meta_recepcao_percentual >= 0) AND (tolerancia_meta_recepcao_percentual <= 500)))
+    CONSTRAINT unidades_tolerancia_meta_recepcao_percentual_check CHECK (((tolerancia_meta_recepcao_percentual >= 0) AND (tolerancia_meta_recepcao_percentual <= 500))),
+    CONSTRAINT unidades_totem_meses_antecedencia_check CHECK (((totem_meses_antecedencia >= 0) AND (totem_meses_antecedencia <= 24)))
 );
 
 
 --
 -- Name: COLUMN unidades.tempo_meta_recepcao_minutos; Type: COMMENT; Schema: public; Owner: -
 --
+
+COMMENT ON COLUMN public.unidades.totem_meses_antecedencia IS 'Totem: meses de antecedência para antecipar exames (vence até o fim do mês atual + N entra no pedido). 0 = só os do mês atual e vencidos.';
+COMMENT ON COLUMN public.unidades.totem_riscos_formulario IS 'Totem: riscos do SOC que exigem o formulário psicossocial (código do risco, código eSocial ou parte do nome, sem acento/maiúscula). Vazio = não consulta.';
+COMMENT ON COLUMN public.unidades.totem_gravar_data_resultado IS 'Totem: grava no SOC a data de resultado (hoje) nos exames da ficha criada pelo totem.';
+COMMENT ON COLUMN public.unidades.totem_exames_sem_data_resultado IS 'Totem: exames sem data de resultado mesmo com a gravação ligada (código SOC ou parte do nome, sem acento/maiúscula).';
+COMMENT ON COLUMN public.unidades.totem_exames_padrao IS 'Totem: exames que entram sempre no pedido (código SOC ou parte do nome, sem acento/maiúscula). Ex.: clínico.';
 
 COMMENT ON COLUMN public.unidades.tempo_meta_recepcao_minutos IS 'Meta de tempo de atendimento da recepção (min) no farol da Gestão de Tempo; vazio = sem farol.';
 
@@ -6121,7 +6136,7 @@ CREATE INDEX IF NOT EXISTS agendamentos_atendimento_idx ON public.agendamentos (
 COMMENT ON TABLE public.agendamentos IS 'Agendados do SOC por dia (sincronizados pelo n8n). Base da lista de agendados, da ordem das filas e dos indicadores de comparecimento e encaixe.';
 COMMENT ON COLUMN public.agendamentos.horario IS 'Horário agendado (ED2). Nulo quando o agendamento foi feito no próprio dia (o ED2 só traz agendamentos futuros).';
 COMMENT ON COLUMN public.agendamentos.cpf IS 'CPF só com dígitos; usado para ligar o agendamento ao atendimento.';
-COMMENT ON COLUMN public.agendamentos.tipo_compromisso IS 'TIPOCOMPROMISSO do SOC: 1 Periódico, 2 Admissional, 3 Retorno ao Trabalho, 4 Mudança de Função, 5 Demissional, 6 Monitoramento Pontual, 10 Consulta, 12 Acidente, 13 Licença Médica, 14 Enfermagem, 20 Terceiros, 30 Consulta Assistencial, 50 Odontológica, >900 Ficha Personalizada.';
+COMMENT ON COLUMN public.agendamentos.tipo_compromisso IS 'TIPOCOMPROMISSO do SOC: 1 Admissional, 2 Periódico, 3 Retorno ao Trabalho, 4 Mudança de Função, 5 Demissional, 6 Monitoramento Pontual, 10 Consulta, 12 Acidente, 13 Licença Médica, 14 Enfermagem, 20 Terceiros, 30 Consulta Assistencial, 50 Odontológica, >900 Ficha Personalizada. A documentação do Exporta Dados traz 1 e 2 trocados.';
 COMMENT ON COLUMN public.agendamentos.atendimento_id IS 'Atendimento do sistema ligado a este agendamento (preenchido na recepção, fase 2).';
 COMMENT ON COLUMN public.agendamentos.removido_soc_em IS 'O agendamento deixou de vir do SOC (cancelado ou remarcado). Nulo enquanto continuar na agenda.';
 COMMENT ON COLUMN public.agendamentos.primeira_sincronizacao_em IS 'Quando o agendamento apareceu pela primeira vez (antecedência do agendamento nos indicadores).';
