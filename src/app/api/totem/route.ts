@@ -39,7 +39,10 @@ function servicosSoc(unidadeId: string): ServicosSoc {
                     codigo_funcionario: codigoFuncionario,
                 });
                 if (r.ok !== true) throw new Error(String(r.erro ?? "Falha ao buscar a ficha do dia"));
-                return (Array.isArray(r.sequenciais) ? r.sequenciais : []).map(String);
+                const exames = new Map((Array.isArray(r.fichas) ? r.fichas : [])
+                    .map((f: { sequencial?: unknown; exames?: unknown }) => [String(f?.sequencial ?? ""), (Array.isArray(f?.exames) ? f.exames : []).map(String)]));
+                return (Array.isArray(r.sequenciais) ? r.sequenciais : []).map(String)
+                    .map((sequencial) => ({ sequencial, exames: exames.get(sequencial) ?? [] }));
             }
             : null,
 
@@ -67,8 +70,8 @@ function servicosSoc(unidadeId: string): ServicosSoc {
                     .map((f: { exame?: unknown; erro?: unknown }) => ({ exame: String(f?.exame ?? ""), erro: String(f?.erro ?? "") }));
                 if (falhasResultado.length > 0) console.warn("Totem: data de resultado não gravada no SOC:", falhasResultado);
                 const falhaAso = r.falha_aso ? String(r.falha_aso) : null;
-                if (falhaAso) console.warn("Totem: ASO não marcado no SOC:", falhaAso);
-                return { sequencial, exames, semMedico: r.sem_medico === true, falhasResultado, falhaAso };
+                if (falhaAso) console.warn("Totem: ASO não gravado no SOC:", falhaAso);
+                return { sequencial, exames, semMedico: r.sem_medico === true, falhasResultado, falhaAso, asoSemParecer: r.parecer_aso === "BRANCO", semConfirmacao: false };
             }
             : null,
 

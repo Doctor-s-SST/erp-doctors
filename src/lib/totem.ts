@@ -119,10 +119,10 @@ export type RiscoSoc = {
 export type ServicosSoc = {
     importarFicha: (sequencial: string) => Promise<FichaSoc>
     /**
-     * Sequenciais das fichas de hoje do funcionário no SOC (Exporta Dados Pedido
-     * de Exame); null = não configurado.
+     * Fichas de hoje do funcionário no SOC, com os exames (Exporta Dados Pedido
+     * de Exame), a mais recente por último; null = não configurado.
      */
-    fichasDoDia: ((p: { codigoEmpresa: string; codigoFuncionario: string }) => Promise<string[]>) | null
+    fichasDoDia: ((p: { codigoEmpresa: string; codigoFuncionario: string }) => Promise<FichaDoDia[]>) | null
     /** null = integração do totem não configurada. */
     cadastroPorCpf: ((cpf: string) => Promise<FuncionarioSoc[]>) | null
     /**
@@ -134,6 +134,9 @@ export type ServicosSoc = {
     riscos: ((p: { codigoEmpresa: string; codigoFuncionario: string }) => Promise<RiscoSoc[]>) | null
 }
 
+/** Ficha de hoje no SOC (fluxo totem_soc, acao fichas_do_dia). */
+export type FichaDoDia = { sequencial: string; exames: string[] }
+
 /** Resultado do incluirPedidoExame (fluxo totem_soc). */
 export type PedidoCriado = {
     sequencial: string
@@ -142,8 +145,12 @@ export type PedidoCriado = {
     semMedico: boolean
     /** Exames em que a data de resultado não foi gravada no SOC. */
     falhasResultado: { exame: string; erro: string }[]
-    /** Falha ao marcar no ASO a impressão dos exames não pertencentes à ficha. */
+    /** Falha ao gravar o ASO da ficha (incluiDadosAso). */
     falhaAso: string | null
+    /** ASO gravado sem o parecer APTO: o SOC não aceita com exame sem data de resultado. */
+    asoSemParecer: boolean
+    /** Ficha achada no SOC sem a confirmação do fluxo: ASO e datas não conferidos. */
+    semConfirmacao: boolean
 }
 
 type DadosFicha = {
@@ -643,6 +650,8 @@ export async function confirmarTotem(
     const importarEAnalisar = async (sequencial: string, fichaDeHoje: boolean): Promise<AnaliseFicha | null> => {
         try {
             const bruta = await soc.importarFicha(sequencial)
+            // Ficha de hoje ainda sem data de resultado: a importação volta vazia.
+            if (fichaDeHoje && !texto(bruta.dados_gerais?.cpf)) throw new Error("importação sem os dados da ficha")
             return await analisarFicha(supabase, unidadeId, cpf, agendado, sequencial, bruta, fichaDeHoje)
         } catch (error) {
             console.error("Totem: erro ao importar a ficha:", error)
@@ -656,43 +665,62 @@ export async function confirmarTotem(
     // ------------------------------------------------ 1. ficha de hoje já existe no SOC?
     // Consulta o Pedido de Exame do dia (como a sincronização de agendamentos).
     // undefined = não foi possível consultar; null = consultou e não há ficha hoje.
-    let sequencialDeHoje: string | null | undefined
+    let fichaDeHoje: FichaDoDia | null | undefined
     if (soc.fichasDoDia && codigoEmpresa && codigoFuncionario) {
         try {
             const fichas = await soc.fichasDoDia({ codigoEmpresa, codigoFuncionario })
-            sequencialDeHoje = fichas[fichas.length - 1] ?? null
+            fichaDeHoje = fichas[fichas.length - 1] ?? null
         } catch (error) {
             console.error("Totem: erro ao buscar a ficha do dia:", error)
         }
     }
 
+    /** Ficha que existe no SOC, mas sem a resposta do fluxo: segue com os exames dela. */
+    const pedidoDaFicha = (ficha: FichaDoDia): PedidoCriado => ({
+        ...ficha, semMedico: false, falhasResultado: [], falhaAso: null, asoSemParecer: false, semConfirmacao: true,
+    })
+
     let analise: AnaliseFicha | null = null
-    if (sequencialDeHoje) {
-        analise = await importarEAnalisar(sequencialDeHoje, true)
-        if (!analise) return aguardarRecepcao("falha_soc", fichaDaAgenda(cpf, agendado))
-    } else if (sequencialDeHoje === undefined && agendado.sequencial_ficha) {
+    let pedido: PedidoCriado | null = null
+    if (fichaDeHoje) {
+        analise = await importarEAnalisar(fichaDeHoje.sequencial, true)
+        if (!analise) pedido = pedidoDaFicha(fichaDeHoje)
+    } else if (fichaDeHoje === undefined && agendado.sequencial_ficha) {
         // Sem a consulta do dia: usa o sequencial guardado pela sincronização.
         analise = await importarEAnalisar(String(agendado.sequencial_ficha), false)
         if (!analise) return aguardarRecepcao("falha_soc", fichaDaAgenda(cpf, agendado))
     }
 
     // ------------------------------------------------ 2. sem ficha de hoje -> cria no SOC
-    const semFichaDoDia = !analise || (!analise.ok && analise.motivo === "ficha_de_outro_dia")
+    const fichaBasica = (analise && !analise.ok && analise.ficha) || fichaDaAgenda(cpf, agendado)
+    const semFichaDoDia = !pedido && (!analise || (!analise.ok && analise.motivo === "ficha_de_outro_dia"))
     if (semFichaDoDia) {
         const tipoExame = tipoExameSoc(agendado.tipo_compromisso)
-        const fichaBasica = (analise && !analise.ok && analise.ficha) || fichaDaAgenda(cpf, agendado)
         if (!soc.incluirPedidoExame) return aguardarRecepcao("sem_ficha", fichaBasica)
         if (!tipoExame) return aguardarRecepcao("tipo_exame_desconhecido", fichaBasica)
         if (!codigoEmpresa || !codigoFuncionario) return aguardarRecepcao("sem_ficha", fichaBasica)
 
-        let pedido: PedidoCriado
         try {
             pedido = await soc.incluirPedidoExame({ codigoEmpresa, codigoFuncionario, tipoExame })
         } catch (error) {
             console.error("Totem: erro ao criar a ficha no SOC:", error)
-            return aguardarRecepcao("falha_pedido_exame", fichaBasica)
+            // O fluxo pode ter parado depois de criar a ficha: procura antes de desistir.
+            try {
+                const fichas = (await soc.fichasDoDia?.({ codigoEmpresa, codigoFuncionario })) ?? []
+                const criada = fichas[fichas.length - 1]
+                if (criada) {
+                    console.warn(`Totem: ficha ${criada.sequencial} achada no SOC depois da falha`)
+                    pedido = pedidoDaFicha(criada)
+                }
+            } catch (erroBusca) {
+                console.error("Totem: erro ao procurar a ficha depois da falha:", erroBusca)
+            }
+            if (!pedido) return aguardarRecepcao("falha_pedido_exame", fichaBasica)
         }
+    }
 
+    // ------------------------------------------------ 3. monta a ficha nova
+    if (pedido) {
         // A importação por sequencial (workflow da recepção) não acha a ficha recém-criada,
         // que ainda não tem data de resultado nos exames: a ficha é montada com o cadastro
         // do SOC por CPF (setor, cargo, nascimento) e os exames enviados no pedido.
@@ -702,7 +730,11 @@ export async function confirmarTotem(
             alertasPedido.push({ tipo: "data_resultado", texto: `Data de resultado não gravada no SOC: ${pedido.falhasResultado.map((f) => f.exame).join(", ")}` })
         }
         if (pedido.falhaAso) {
-            alertasPedido.push({ tipo: "aso", texto: "Marcar no ASO do SOC: \"Imprime os exames não pertencentes a esta ficha?\"" })
+            alertasPedido.push({ tipo: "aso", texto: "ASO não gravado no SOC: preencher parecer, médico e \"Imprime os exames não pertencentes a esta ficha?\"" })
+        } else if (pedido.asoSemParecer) {
+            alertasPedido.push({ tipo: "aso", texto: "ASO sem o parecer APTO: o SOC não aceita com exame sem data de resultado" })
+        } else if (pedido.semConfirmacao) {
+            alertasPedido.push({ tipo: "aso", texto: "Conferir no SOC o ASO e a data de resultado: o totem não recebeu a confirmação" })
         }
         let dados: DadosFicha = { ...fichaBasica, sequencial: pedido.sequencial, alertas: [...fichaBasica.alertas, ...alertasPedido] }
         if (soc.cadastroPorCpf) {
