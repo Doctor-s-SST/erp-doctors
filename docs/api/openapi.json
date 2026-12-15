@@ -1163,7 +1163,7 @@
           "Webhooks n8n (internos)"
         ],
         "summary": "Workflow totem_soc",
-        "description": "Ficha do dia (Exporta Dados Pedido de Exame), cadastro de funcionário por CPF (Exporta Dados) e criação de ficha (Exporta Dados Exames do Funcionário e, fora do admissional, Convocação de Exames + incluirPedidoExame + incluiDadosAso + data de resultado por resultadoExamesPorFuncionarioFicha) e riscos do funcionário (Exporta Dados Riscos do Funcionário) para o totem.\n\nURL completa configurada no servidor do ERP em `N8N_WEBHOOK_TOTEM_URL`. Host do n8n não publicado nesta especificação.",
+        "description": "Ficha do dia (Exporta Dados Pedido de Exame), cadastro de funcionário por CPF (Exporta Dados) e criação de ficha (Exporta Dados Exames do Funcionário e, fora do admissional, Convocação de Exames + incluirPedidoExame + data de resultado por resultadoExamesPorFuncionarioFicha + incluiDadosAso) e riscos do funcionário (Exporta Dados Riscos do Funcionário) para o totem.\n\nURL completa configurada no servidor do ERP em `N8N_WEBHOOK_TOTEM_URL`. Host do n8n não publicado nesta especificação.",
         "servers": [
           {
             "url": "https://{hostWebhookN8n}",
@@ -1383,6 +1383,34 @@
                           }
                         }
                       }
+                    },
+                    "fichas": {
+                      "type": "array",
+                      "description": "fichas_do_dia: as mesmas fichas de sequenciais, com os exames",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "sequencial": {
+                            "type": "string"
+                          },
+                          "exames": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "parecer_aso": {
+                      "type": "string",
+                      "nullable": true,
+                      "enum": [
+                        "APTO",
+                        "BRANCO",
+                        null
+                      ],
+                      "description": "incluir_pedido: parecer gravado no ASO; BRANCO quando sobra exame sem data de resultado; null se o ASO falhou"
                     },
                     "falha_aso": {
                       "type": "string",
