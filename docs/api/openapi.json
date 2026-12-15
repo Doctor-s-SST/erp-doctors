@@ -741,7 +741,7 @@
           "ASO"
         ],
         "summary": "Executa ações de ASO em lote",
-        "description": "Workflow `altera_socged_asos`. Após a resposta do n8n, grava uma linha em `pacientes_assinatura_logs` por item, com o usuário da sessão. Falha na auditoria não transforma a resposta em erro, para evitar reenvio duplicado.",
+        "description": "Workflow `altera_socged_asos`. Após a resposta do n8n, grava uma linha em `pacientes_assinatura_logs` por item, com o usuário da sessão. Falha na auditoria não transforma a resposta em erro, para evitar reenvio duplicado. Com `voltarStatus: true` (botão Voltar da fila Enviar), os itens vão com a ação `LIBERAR` e a rota confere no banco se cada ASO ainda está `ASSINADO` ou `PENDENCIA`; só administrador, operador e recepção podem usar, e a auditoria é gravada como `VOLTAR-STATUS`.",
         "security": [
           {
             "sessaoSupabase": []
@@ -779,7 +779,7 @@
             }
           },
           "400": {
-            "description": "Nenhum item enviado ou item sem paciente/ação.",
+            "description": "Nenhum item enviado, item sem paciente/ação ou, com `voltarStatus`, ação diferente de LIBERAR ou paciente sem id.",
             "content": {
               "application/json": {
                 "schema": {
@@ -799,7 +799,17 @@
             }
           },
           "403": {
-            "description": "Usuário inativo ou sem unidade vinculada.",
+            "description": "Usuário inativo, sem unidade vinculada ou, com `voltarStatus`, sem perfil para voltar o status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Com `voltarStatus`: algum ASO já foi enviado ou já voltou para Assinar. Nada é alterado.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1673,6 +1683,10 @@
           "jobId": {
             "type": "string",
             "description": "Identificador gerado pela tela para acompanhar o job"
+          },
+          "voltarStatus": {
+            "type": "boolean",
+            "description": "Desfaz ASSINADO ou PENDENCIA ainda não enviados: exige a ação LIBERAR e o id de cada paciente. Não é repassado ao n8n."
           }
         },
         "example": {

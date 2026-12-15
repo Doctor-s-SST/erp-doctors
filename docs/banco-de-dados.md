@@ -81,7 +81,7 @@ Antes de aplicar, teste em homologação com cada perfil e com o distribuidor SS
 
 As transições de status feitas por cada função estão em [funcoes-banco.md](funcoes-banco.md#ciclo-de-status-pelas-funções).
 
-`pacientes_assinatura.acao`: `null` aguarda assinatura; `ASSINADO` aguarda envio; `PENDENCIA` aguarda envio da justificativa; `ENVIADO`, `ENVIADO_DIRETO` e `PENDENCIA_ENVIADA` são estados finais.
+`pacientes_assinatura.acao`: `null` aguarda assinatura; `ASSINADO` aguarda envio; `PENDENCIA` aguarda envio da justificativa; `ENVIADO`, `ENVIADO_DIRETO` e `PENDENCIA_ENVIADA` são estados finais. `ASSINADO` e `PENDENCIA` podem voltar a `null` pelo botão Voltar (`VOLTAR-STATUS` em `pacientes_assinatura_logs`).
 
 ## Regras de ASO
 

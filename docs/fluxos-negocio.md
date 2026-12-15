@@ -73,6 +73,8 @@ Na fila Assinar, registra `ASSINADO` ou `PENDENCIA`. A pendência exige justific
 
 Na fila Enviar, envia registros `ASSINADO` como `ENVIADO` e registros `PENDENCIA` como `PENDENCIA_ENVIADA`. Cada pendência pode ser revisada individualmente. Envios diretos ficam como `ENVIADO_DIRETO`. O e-mail vai para os endereços da empresa cadastrados no SOC e anexa apenas arquivos do GED com "ASO" no nome.
 
+Se o especialista marcou por engano, operador, recepção ou administrador usa **Voltar** na fila Enviar (na linha ou em massa) para devolver o ASO à fila Assinar. Vale só para `ASSINADO` e `PENDENCIA`; o que já foi enviado não volta. A ação chama `POST /api/enviar-asos-concluidos` com `voltarStatus: true` e `LIBERAR`, que regrava `ASO montado` no GED do SOC; depois `acao` volta a `null`, `observacao` volta a `ASO montado` e a auditoria registra `VOLTAR-STATUS` com o status anterior.
+
 ### Retenção
 
 Registros `ENVIADO` e `ENVIADO_DIRETO` com mais de 30 dias são inativados diariamente às 3h pelo workflow `limpa_asos_enviados_banco` e saem da tela de assinatura, sem exclusão de dados.

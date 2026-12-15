@@ -20,7 +20,7 @@ No módulo ASO, o especialista atua na fila **Assinar**: confirma a assinatura o
 
 ## Operador
 
-Opera relatórios, grupos e o módulo ASO conforme permissão. Em **Gestão de ASO**, acompanha prazos e libera ASOs montados. Em **Assinatura e Envio**, envia os ASOs assinados e as pendências registradas.
+Opera relatórios, grupos e o módulo ASO conforme permissão. Em **Gestão de ASO**, acompanha prazos e libera ASOs montados. Em **Assinatura e Envio**, envia os ASOs assinados e as pendências registradas; se o especialista marcou por engano, **Voltar** devolve o ASO à fila Assinar.
 
 ## Painel
 

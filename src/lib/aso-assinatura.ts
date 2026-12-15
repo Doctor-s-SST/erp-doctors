@@ -9,6 +9,12 @@ export type AcaoAso =
     | "REENVIAR-ASO"
     | "REENVIAR-PENDENCIA";
 
+/** Observação gravada no GED do SOC quando o ASO é liberado para assinatura. */
+export const OBSERVACAO_ASO_MONTADO = "ASO montado";
+
+/** Só o que o especialista marcou e ainda não foi enviado pode voltar para a fila Assinar. */
+export const STATUS_QUE_PODEM_VOLTAR = ["ASSINADO", "PENDENCIA"] as const;
+
 export interface PacienteAssinaturaPayload {
     id?: string;
     unidade_id?: string;
@@ -93,6 +99,13 @@ export function criarPayloadAcaoAso(
     };
 }
 
+/**
+ * Desfaz a assinatura ou a pendência. Para o n8n é uma nova liberação, que regrava
+ * "ASO montado" no GED do SOC; `voltarStatus` só é lido pela API, para validar e auditar.
+ */
+export function criarPayloadVoltarStatus(pacientes: PacienteAssinaturaPayload[]) {
+    return { ...criarPayloadAcaoAso(pacientes, "LIBERAR", OBSERVACAO_ASO_MONTADO), voltarStatus: true };
+}
 
 export function criarPayloadAcoesAso(
     itens: Array<{
