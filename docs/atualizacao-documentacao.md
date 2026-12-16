@@ -186,3 +186,19 @@ Ao incluir no final de uma seção, basta continuar a sequência.
 - [ ] DOCX: seções 3.4, 12.2 e, se chamar o n8n, 7.1 e 7.x
 - [ ] DOCX: versão e data da capa atualizadas e sumário atualizado
 - [ ] Nenhuma chave, senha ou endereço interno incluído
+
+## Pendente no documento Word
+
+A versão mais nova do `.docx` (2.8, com as seções 5.20, 5.21 e 7.16) está na branch `manual-aso-e-voltar-status-aso`. Para não perder conteúdo, porque o arquivo não aceita merge, estas mudanças entram depois que ela for para a `main`:
+
+| Seção | Mudança |
+|---|---|
+| 5.8 | dashboard Agendamentos: capacidade, ocupação, não comparecimento (%) e próximos dias |
+| 5.20 | quadro Situação por módulo, grupos de Exporta Dados e os sete novos |
+| 5 e 2.3 | tela nova: relatório Agendamentos e Comparecimento |
+| 7.1 e 7.2 | fluxo `importar_ficha_soc` e o campo `unidade_id` |
+| 7.15, 10.1 e 10.2 | de hora em hora, das 7h às 17h, de segunda a sábado (hoje: 7h, 12h e 17h); período de 4 dias úteis à frente; Exporta Dados Horários Livres; print novo |
+| 8 | tabela `agenda_vagas` e função `sincronizar_vagas_agenda` |
+| 7 (todas) | os links "Workflow no n8n" mostram o host do n8n; trocar pelo nome do workflow |
+
+Apague esta seção quando o Word estiver atualizado.

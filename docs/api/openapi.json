@@ -44,7 +44,7 @@
           "Recepção"
         ],
         "summary": "Importa a ficha do SOC pelo número sequencial",
-        "description": "Encaminha o sequencial ao workflow `extracao_aso_sequencial`, que consulta o SOC e devolve funcionário, empresa, ASO e exames.",
+        "description": "Encaminha o sequencial e a unidade do usuário (`unidade_id`) ao workflow de `N8N_WEBHOOK_SEQUENCIAL_URL` (`importar_ficha_soc`, que substitui o `extracao_aso_sequencial`), que consulta o SOC e devolve funcionário, empresa, ASO e exames. Com o `importar_ficha_soc`, códigos e chaves vêm de Configurações > Integrações. Ver docs/integracoes.md.",
         "security": [
           {
             "sessaoSupabase": []
@@ -110,8 +110,38 @@
               }
             }
           },
+          "404": {
+            "description": "Ficha não encontrada no SOC (`importar_ficha_soc`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Configuração do SOC incompleta ou sequencial inválido; `error` traz o motivo (`importar_ficha_soc`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Erro interno.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Falha na consulta ao SOC (`importar_ficha_soc`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1150,6 +1180,138 @@
                 },
                 "example": {
                   "error": "Unauthorized"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "sequencial"
+                ],
+                "properties": {
+                  "sequencial": {
+                    "type": "string",
+                    "example": "123456789"
+                  },
+                  "unidade_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Enviado, mas ignorado por este workflow."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/webhook/importar-ficha-soc": {
+      "post": {
+        "tags": [
+          "Webhooks n8n (internos)"
+        ],
+        "summary": "Workflow importar_ficha_soc",
+        "description": "Substituto do `extracao_aso_sequencial`, com a mesma resposta, lendo a configuração da unidade em Configurações > Integrações.\n\nURL completa configurada no servidor do ERP em `N8N_WEBHOOK_SEQUENCIAL_URL`. Host do n8n não publicado nesta especificação.",
+        "servers": [
+          {
+            "url": "https://{hostWebhookN8n}",
+            "variables": {
+              "hostWebhookN8n": {
+                "default": "host-de-webhook-do-n8n"
+              }
+            }
+          }
+        ],
+        "security": [
+          {
+            "chaveN8n": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Dados da ficha.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FichaSequencial"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Chave x-api-key inválida (Header Auth do n8n)."
+          },
+          "404": {
+            "description": "Ficha não encontrada no SOC.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "erro": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Entrada inválida ou configuração incompleta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "erro": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Falha na consulta ao SOC.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "erro": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "sequencial",
+                  "unidade_id"
+                ],
+                "properties": {
+                  "sequencial": {
+                    "type": "string",
+                    "example": "123456789"
+                  },
+                  "unidade_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
                 }
               }
             }

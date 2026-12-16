@@ -10,7 +10,7 @@ Integração dos agendamentos do SOC com as filas, a recepção e os indicadores
 | 2. Recepção | troca Fila de senhas \| Agendados do dia, busca de agendado (CPF, nome ou empresa) na ficha e vínculo automático do atendimento com o agendamento | feito (migração `2026-11-27_agendamentos_vinculo.sql`) |
 | 3. Filas | opção "Prioridade nas filas" (tempo de espera ou agendados no SOC primeiro) e selo do horário agendado na recepção e nas filas | feito (migração `2026-12-04_prioridade_fila_agendamento.sql`) |
 | 4. Indicadores | Dashboard > Agendamentos: comparecimento, não comparecimento, encaixe, pontualidade e aderência ao corpo médico por faixa de horário (ver abaixo) | feito (sem migração) |
-| 5. Agenda futura e ocupação | agendados de 4 dias úteis à frente, capacidade da agenda (horários livres do SOC), taxa de ocupação e relatório Agendamentos e Comparecimento | feito no código; ativar na ordem de "Ativar a agenda futura" (migração `2026-12-16_agenda_vagas.sql`) |
+| 5. Agenda futura e ocupação | agendados de 4 dias úteis à frente, capacidade da agenda (horários livres do SOC), taxa de ocupação e relatório Agendamentos e Comparecimento | feito (migração `2026-12-16_agenda_vagas.sql`); fluxo publicado no n8n e conferido com o do repositório em 16/12/2026; em outra instalação, seguir "Ativar a agenda futura" |
 
 ## Fontes no SOC (Exporta Dados)
 
@@ -40,7 +40,9 @@ Arquivo para importar: [`docs/n8n/sincronizar_agendamentos_soc.json`](n8n/sincro
 
 WS-Security é o padrão em todas as chamadas (username e chave de acesso de Integrações). A coluna `integracao_soc.ws_security` (fora da tela) desliga o cabeçalho, se algum dia for preciso.
 
-Para ativar: rodar as duas migrações; em Configurações > Integrações, preencher URL do web service, empresa principal, usuário Agenda (ex.: 9010 na Praia Grande) e código e chave dos três Exporta Dados; importar o fluxo, escolher a credencial do Supabase (service_role) nos quatro nodes do Supabase e executar manualmente uma vez.
+Para ativar: rodar as duas migrações; em Configurações > Integrações, preencher URL do web service, empresa principal, usuário Agenda (ex.: 9010 na Praia Grande) e código e chave dos quatro Exporta Dados do grupo Agendamentos; importar o fluxo, escolher a credencial do Supabase (service_role) nos quatro nodes do Supabase e executar manualmente uma vez.
+
+Os demais Exporta Dados do sistema estão em [integracoes.md](integracoes.md).
 
 ### Ativar a agenda futura
 

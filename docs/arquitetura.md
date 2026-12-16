@@ -71,12 +71,15 @@ As rotas `/api` recebem os dados, validam a sessão, impõem a unidade e chamam 
 
 | Grupo | Workflows |
 |---|---|
-| Recepção | `extracao_aso_sequencial`, `extracao_aso_pdf` |
+| Recepção | `importar_ficha_soc` (lê Integrações; substitui o `extracao_aso_sequencial`), `extracao_aso_pdf` |
+| Totem | `totem_soc` e o fluxo de importação da recepção; ver [totem.md](totem.md) |
 | ASO | `consulta_asos_ged`, `altera_socged_asos`, `download_ged`, `identificar_exames` |
 | Agendados | `busca_ged_asos`, `limpa_asos_enviados_banco` |
 | Agendamentos do SOC | `sincronizar_agendamentos_soc` (agendado a cada hora, das 7h às 17h, de segunda a sábado; lê códigos e chaves de Configurações > Integrações e grava em `agendamentos_sincronizacoes`, cujo trigger atualiza `agendamentos` e `agenda_vagas`; ver [agendamentos.md](agendamentos.md)) |
 | Relatórios e indicadores | `relatorio_atendimento_geral_erp`, `relatorio_exames_pendentes`, `indicadores_mensais`, indicadores por especialidade |
 | Jobs | `consultar_relatorio` |
+
+Quais fluxos leem Configurações > Integrações e quais ainda têm valores fixos: [integracoes.md](integracoes.md).
 
 Relatórios, indicadores e ações de ASO são assíncronos: a chamada inicial retorna um `jobId`, gravado no Redis, e a tela consulta `/api/consulta-relatorios?id=...` a cada 3 segundos até a conclusão. A relação completa entre rotas e workflows está em [api.md](api.md) e na seção 7 do documento técnico.
 

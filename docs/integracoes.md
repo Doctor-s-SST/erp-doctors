@@ -1,0 +1,78 @@
+# Integrações com o SOC
+
+O que o sistema consulta no SOC, onde cada item é configurado e o que ainda está fixo nos fluxos do n8n. Levantamento feito nos fluxos publicados em 16/12/2026.
+
+A configuração é por unidade, em **Configurações > Integrações** (só admin). Chaves e senha ficam no banco, nunca em código ou documentação. Na tela, a lista vem de `configuracoes/integracoes/catalogo.ts`; o quadro **Situação por módulo** mostra o que falta preencher (não testa a conexão).
+
+## Situação dos fluxos
+
+| Fluxo do n8n | Módulo | Lê Integrações? |
+|---|---|---|
+| `sincronizar_agendamentos_soc` | Agendamentos | sim |
+| `totem_soc` | Totem | sim |
+| `importar_ficha_soc` | Recepção e totem | sim; validado com fichas reais em 16/12/2026. Em cada ambiente, vale quando `N8N_WEBHOOK_SEQUENCIAL_URL` aponta para ele |
+| `extracao_aso_sequencial` | Recepção e totem | não: substituído pelo de cima; manter até a troca na Netlify |
+| `busca_ged_asos` e `consulta_asos_ged` | Gestão de ASO | não |
+| `altera_socged_asos` | Gestão de ASO | não |
+| `download_ged` | Gestão de ASO | não |
+| `identificar_exames`, `extracao_aso_pdf`, `limpa_asos_enviados_banco`, relatórios, indicadores e `consultar_relatorio` | vários | não consultam Exporta Dados |
+
+"Não" quer dizer que empresa principal, responsável, usuário, senha, código e chave estão escritos nos nodes. Nesses módulos, preencher a tela ainda não muda nada, e o fluxo só atende a um cliente.
+
+## Exporta Dados
+
+| Identificador | Exporta Dados | Usado em | `empresa` e parâmetros |
+|---|---|---|---|
+| `exames_ficha` | Exames da Ficha | Recepção, totem | principal; `sequencialFicha` |
+| `aso_ficha` | ASO da Ficha | Recepção, totem | principal; `empresaTrabalho`, `listaSequencialFicha` |
+| `aso_exames` | ASO com Exames | Recepção, totem, ASO | **empresa cliente**; `funcionarioInicio` e `funcionarioFim` vazios, `pFuncionario` 1, `funcionario`, `dataInicio`, `dataFim`, `pDataIncAso` 3, `tpExame` 1 a 6 |
+| `empresa_por_codigo` | Cadastro de Empresas, uma empresa | Recepção, totem | principal; `empresafiltro`, `subgrupo`, `socnet`, `mostrarinativas` |
+| `agendados_agenda` | Agendados de uma agenda | Agendamentos | ver [agendamentos.md](agendamentos.md) |
+| `agendamentos_funcionario` | Agendamentos Futuros do Funcionário | Agendamentos | ver [agendamentos.md](agendamentos.md) |
+| `pedido_exame` | Pedido de Exame | Agendamentos, totem, ASO | ver [agendamentos.md](agendamentos.md); o fluxo de ASO usa outros parâmetros, e falta confirmar se o código é o mesmo |
+| `horarios_livres` | Horários Livres da Agenda | Agendamentos | ver [agendamentos.md](agendamentos.md) |
+| `cadastro_funcionario_cpf`, `exames_funcionario`, `convocacao_exames`, `riscos_funcionario` | | Totem | ver [totem.md](totem.md) |
+| `empresas_ativas` | Cadastro de Empresas, todas (outro Exporta Dados) | ASO | principal; sem filtros |
+| `documentos_ged` | Documentos do GED | ASO | **empresa cliente**; `codigoTipoSocged` 13, 14 ou 17, conforme o fluxo |
+| `emails_empresa` | E-mails da Empresa | ASO | principal; `empresaTrabalho`, `codigoPerfil` 2 |
+
+Identificador novo não exige migração. Para o sistema usar mais um: incluir em `catalogo.ts`, ler pelo identificador no fluxo e acrescentar nesta tabela.
+
+## Outros web services
+
+Só a URL do WSDL, em `integracao_soc.ws_urls`.
+
+| Identificador | Uso | Lido pelo fluxo? |
+|---|---|---|
+| `resultado_exames` | totem: cria a ficha | sim |
+| `aso` | totem: grava o ASO | sim |
+| `socged` | ASO: altera o documento no GED | não |
+| `download_arquivos` | ASO: baixa o arquivo do GED | não |
+
+## Importação da ficha pelo sequencial
+
+`POST /api/importar-ficha-sequencial` e o totem enviam `{ sequencial, unidade_id }` para `N8N_WEBHOOK_SEQUENCIAL_URL`. O fluxo antigo ignora a unidade; o novo, [`importar_ficha_soc`](n8n/importar_ficha_soc.json), busca por ela a configuração.
+
+Os dois devolvem `{ dados_gerais, riscos, exames }`. Diferenças do novo:
+
+- uma consulta ao SOC por vez (o antigo faz duas em paralelo, o que o SOC não aceita), com WS-Security e até 3 tentativas em falha de conexão;
+- ficha sem ASO volta vazia, sem as consultas seguintes;
+- erro em JSON `{ erro }`: `422` configuração incompleta ou entrada inválida, `404` ficha não encontrada, `502` falha do SOC. A recepção mostra o motivo só no `422`.
+
+### Trocar o fluxo
+
+1. Em Integrações, grupo **Recepção**, preencher código e chave dos quatro Exporta Dados e salvar. O quadro deve mostrar "Preenchido".
+2. Importar `docs/n8n/importar_ficha_soc.json`; escolher a credencial do Supabase (service_role) em **Integração SOC** e **Exporta Dados**, e a Header Auth `x-api-key` no **Webhook**. Publicar. O caminho é outro (`importar-ficha-soc`), então o antigo continua funcionando.
+3. No ambiente local, apontar `N8N_WEBHOOK_SEQUENCIAL_URL` para o caminho novo e comparar algumas fichas com o fluxo antigo: com ASO, sem data de resultado e demissional.
+4. Mudar a variável na Netlify e publicar de novo. Para voltar, restaurar o valor anterior.
+5. Depois de validado, desativar o fluxo antigo e atualizar a tabela de situação.
+
+## Pendências para atender outro cliente
+
+A Gestão de ASO ainda depende de valores fixos. Antes de implantar em outro cliente:
+
+- **Fluxos de ASO** (`busca_ged_asos`, `consulta_asos_ged`, `altera_socged_asos`, `download_ged`): ler Integrações e receber a unidade. As rotas `consulta-asos`, `enviar-asos-concluidos` e `download-documento-ged` ainda não a enviam.
+- **Sem campo na tela**: tipos de documento do GED (13, 14 e 17), perfil dos contatos de e-mail (2) e e-mail remetente. Incluir junto com os fluxos.
+- **Redis**: `soc:empresas:ativas`, `soc:empresas:09_15` e `soc:importacao:resultado` são chaves únicas. Com mais de uma unidade, uma sobrescreve a outra; precisam levar o id da unidade.
+- **`download_ged`**: há um rascunho no n8n diferente da versão publicada; conferir antes de publicar.
+- **Segredos nos nodes**: trocar por credencial do n8n ou por Integrações conforme cada fluxo for refeito.

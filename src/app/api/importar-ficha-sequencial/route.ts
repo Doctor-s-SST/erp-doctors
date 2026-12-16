@@ -1,54 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthSession } from "@/lib/api-auth";
+import { chamarN8n, repassarN8n } from "@/lib/n8n";
 
 export async function POST(req: NextRequest) {
     try {
         const auth = await getAuthSession();
-        if (!auth.authorized) {
-            return auth.response;
-        }
+        if (!auth.authorized) return auth.response;
 
-        const body = await req.json();
-        const { sequencial } = body;
-
+        const { sequencial } = await req.json();
         if (!sequencial) {
-            return NextResponse.json(
-                { error: "Sequencial não informado" },
-                { status: 400 }
-            );
+            return NextResponse.json({ error: "Sequencial não informado" }, { status: 400 });
         }
 
-        const n8nResponse = await fetch(
-            process.env.N8N_WEBHOOK_SEQUENCIAL_URL!,
-            {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                    "x-api-key": process.env.N8N_API_KEY!,
-                },
-                body: JSON.stringify({
-                    sequencial,
-                }),
-            }
-        );
-
-        if (!n8nResponse.ok) {
-            const errorText = await n8nResponse.text();
-            console.error("Erro n8n:", errorText);
-            return NextResponse.json(
-                { error: "n8n recusou a requisição" },
-                { status: n8nResponse.status }
-            );
-        }
-
-        const data = await n8nResponse.json();
-        return NextResponse.json(data);
-
+        // A unidade diz ao fluxo qual configuração do SOC usar (Configurações > Integrações).
+        return await repassarN8n(await chamarN8n(process.env.N8N_WEBHOOK_SEQUENCIAL_URL, { sequencial, unidade_id: auth.unidadeId }));
     } catch (error) {
         console.error("Erro na rota sequencial:", error);
-        return NextResponse.json(
-            { error: "Erro interno no servidor" },
-            { status: 500 }
-        );
+        return NextResponse.json({ error: "Erro interno no servidor" }, { status: 500 });
     }
 }

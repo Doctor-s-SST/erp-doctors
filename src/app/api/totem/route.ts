@@ -1,26 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthSession } from "@/lib/api-auth";
+import { chamarN8n } from "@/lib/n8n";
 import { createClient } from "@/lib/server-supabase";
 import { confirmarTotem, consultarRiscosPorCpf, consultarTotem, type FuncionarioSoc, type RiscoSoc, type ServicosSoc } from "@/lib/totem";
 
 /** Perfis que podem usar o autoatendimento (o mesmo do proxy de /totem). */
 const PERFIS_TOTEM = ["admin", "totem"];
 
-async function chamarN8n(url: string, corpo: Record<string, unknown>): Promise<Record<string, unknown>> {
-    const resposta = await fetch(url, {
-        method: "POST",
-        headers: {
-            "Content-Type": "application/json",
-            "x-api-key": process.env.N8N_API_KEY!,
-        },
-        body: JSON.stringify(corpo),
-    });
+async function consultar(url: string, corpo: Record<string, unknown>): Promise<Record<string, unknown>> {
+    const resposta = await chamarN8n(url, corpo);
     if (!resposta.ok) throw new Error(`n8n respondeu ${resposta.status}`);
     return resposta.json();
 }
 
 /**
- * Serviços do SOC. A ficha usa o workflow da recepção (`extracao_aso_sequencial`);
+ * Serviços do SOC. A ficha usa o workflow da recepção (`importar_ficha_soc`);
  * ficha do dia, cadastro por CPF e pedido de exame usam o workflow `totem_soc`
  * (N8N_WEBHOOK_TOTEM_URL). Sem essa variável, o totem segue só com a agenda.
  */
@@ -28,11 +22,11 @@ function servicosSoc(unidadeId: string): ServicosSoc {
     const urlTotem = process.env.N8N_WEBHOOK_TOTEM_URL;
 
     return {
-        importarFicha: async (sequencial) => chamarN8n(process.env.N8N_WEBHOOK_SEQUENCIAL_URL!, { sequencial }),
+        importarFicha: async (sequencial) => consultar(process.env.N8N_WEBHOOK_SEQUENCIAL_URL!, { sequencial, unidade_id: unidadeId }),
 
         fichasDoDia: urlTotem
             ? async ({ codigoEmpresa, codigoFuncionario }) => {
-                const r = await chamarN8n(urlTotem, {
+                const r = await consultar(urlTotem, {
                     acao: "fichas_do_dia",
                     unidade_id: unidadeId,
                     codigo_empresa: codigoEmpresa,
@@ -48,7 +42,7 @@ function servicosSoc(unidadeId: string): ServicosSoc {
 
         cadastroPorCpf: urlTotem
             ? async (cpf) => {
-                const r = await chamarN8n(urlTotem, { acao: "cadastro_cpf", unidade_id: unidadeId, cpf });
+                const r = await consultar(urlTotem, { acao: "cadastro_cpf", unidade_id: unidadeId, cpf });
                 if (r.ok !== true) throw new Error(String(r.erro ?? "Falha no cadastro por CPF"));
                 return (Array.isArray(r.funcionarios) ? r.funcionarios : []) as FuncionarioSoc[];
             }
@@ -56,7 +50,7 @@ function servicosSoc(unidadeId: string): ServicosSoc {
 
         incluirPedidoExame: urlTotem
             ? async ({ codigoEmpresa, codigoFuncionario, tipoExame }) => {
-                const r = await chamarN8n(urlTotem, {
+                const r = await consultar(urlTotem, {
                     acao: "incluir_pedido",
                     unidade_id: unidadeId,
                     codigo_empresa: codigoEmpresa,
@@ -77,7 +71,7 @@ function servicosSoc(unidadeId: string): ServicosSoc {
 
         riscos: urlTotem
             ? async ({ codigoEmpresa, codigoFuncionario }) => {
-                const r = await chamarN8n(urlTotem, {
+                const r = await consultar(urlTotem, {
                     acao: "riscos",
                     unidade_id: unidadeId,
                     codigo_empresa: codigoEmpresa,
