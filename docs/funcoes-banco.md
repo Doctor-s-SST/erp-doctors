@@ -16,10 +16,11 @@ docker exec <container-do-banco-supabase> pg_dump -U postgres -d postgres --sche
 
 | Grupo | Quantidade | Funções |
 |---|---|---|
-| Chamadas pelo código do sistema | 10 | ver abaixo |
+| Chamadas pelo código do sistema | 15 | ver abaixo |
+| Sincronização de agendamentos do SOC | 3 | `sincronizar_agendamentos`, `vincular_agendamento_atendimento`, `vincular_agendamentos_pendentes` |
 | Usadas pelo aplicativo Java e pelo distribuidor SSE | 4 | `gerar_senha_java`, `get_painel_recepcao_novo`, `get_fila_especialidade_novo`, `get_painel_tv_fila` |
-| Funções de trigger | 8 | histórico de status, tempo real, trava de chamada, `updated_at`, diagnóstico e criação de perfil |
-| Auxiliares | 3 | `get_my_unit`, `check_is_admin`, `registrar_auditoria` |
+| Funções de trigger | 11 | histórico de status, tempo real, trava de chamada, `updated_at`, diagnóstico, criação de perfil, especialidade vinculada, vínculo do agendamento e gravação da sincronização |
+| Auxiliares | 4 | `get_my_unit`, `check_is_admin`, `registrar_auditoria`, `formatar_duracao_alerta` |
 | Antigas ou duplicadas | 24 | candidatas à remoção (ver lista abaixo) |
 
 Convenção: as funções em uso têm o sufixo `_novo`. As versões sem sufixo, `_duplicate`, `1` ou `_1` são anteriores ou cópias de teste.
@@ -94,6 +95,8 @@ O código do distribuidor está em [`services/distribuidor-sse`](../services/dis
 | `atendimentos` | `tr_log_status_mudanca` | depois de inserir ou alterar | `fn_log_mudanca_status_atendimento` | Grava em `log_status_atendimento` cada criação ou mudança de status, com cópia dos dados do paciente |
 | `atendimento_exames` | `tr_log_status_exames_mudanca` | depois de alterar | `fn_log_status_exames` | Grava em `log_status_atendimento` cada mudança de status da etapa, com sala, profissional e horários |
 | `atendimento_exames` | `tr_finalizar_especialidades_vinculadas` | depois de alterar o status para `FINALIZADO` | `fn_finalizar_especialidades_vinculadas` | Finaliza no mesmo atendimento as etapas das especialidades vinculadas à que foi finalizada (`especialidades.finaliza_com_especialidade_id`), passando por `EM_ATENDIMENTO` e `FINALIZADO` com os horários, a sala e o profissional da principal, para o log ter o mesmo formato de uma etapa normal e aparecer na timeline dos relatórios. Sem a principal no atendimento, a vinculada não é tocada e é chamada normalmente na fila. Roda dentro do `UPDATE` de `finalizar_especialidade_novo`, antes de ela decidir se o atendimento termina |
+| `atendimentos` | `tr_vincular_agendamento_atendimento` | depois de inserir ou mudar `paciente_id`/`ficha_sequencial` | `fn_vincular_agendamento_atendimento` | Liga o agendamento do dia ao atendimento; uma falha não impede gravar a ficha |
+| `agendamentos_sincronizacoes` | `tr_processar_sincronizacao_agendamentos` | antes de inserir | `fn_processar_sincronizacao_agendamentos` | Grava os agendamentos recebidos do n8n e descarta a lista |
 | `atendimentos` | `trg_atendimentos_change` | depois de inserir, alterar ou excluir | `notify_realtime_local` | Envia `pg_notify('fila_alterada', { unidade_id })` |
 | `atendimento_exames` | `trg_atendimento_exames_change` | depois de inserir, alterar ou excluir | `notify_realtime_local` | Envia `pg_notify('fila_alterada', { unidade_id })` |
 | `chat_mensagens` | `trg_chat_notify` | depois de inserir | `notify_chat` | Envia `pg_notify('chat_nova_mensagem', mensagem)` |

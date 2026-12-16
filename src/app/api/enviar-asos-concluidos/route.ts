@@ -1,6 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthSession } from "@/lib/api-auth";
 import { createClient } from "@/lib/server-supabase";
+import { STATUS_QUE_PODEM_VOLTAR } from "@/lib/aso-assinatura";
+
+const PERFIS_QUE_VOLTAM_STATUS = ["admin", "operador", "recepcao"];
+
+/** `status: "error"` e `mensagem` fazem a tela mostrar o motivo da recusa. */
+const recusar = (mensagem: string, status: number) =>
+  NextResponse.json({ status: "error", mensagem, error: mensagem }, { status });
 
 export async function POST(req: NextRequest) {
   try {
@@ -29,6 +36,39 @@ export async function POST(req: NextRequest) {
         { error: "Formato inválido. Cada item deve conter paciente e ação." },
         { status: 400 }
       );
+    }
+
+    // Voltar status: o ASO marcado pelo especialista retorna para a fila Assinar.
+    // Confere perfil e status atual no banco antes de alterar o SOC.
+    const voltandoStatus = body.voltarStatus === true;
+    const statusAnterior = new Map<string, string>();
+    if (voltandoStatus) {
+      if (!PERFIS_QUE_VOLTAM_STATUS.includes(auth.profile?.role || "")) {
+        return recusar("Seu perfil não pode voltar o status do ASO.", 403);
+      }
+
+      const ids = selecionados.map((item) => String(item.paciente.id || ""));
+      if (ids.some((id) => !id) || selecionados.some((item) => item.acao !== "LIBERAR")) {
+        return recusar("Formato inválido para voltar o status do ASO.", 400);
+      }
+
+      const supabase = await createClient();
+      const { data: atuais, error: erroConsulta } = await supabase
+        .from("pacientes_assinatura")
+        .select("id, acao")
+        .eq("unidade_id", auth.unidadeId)
+        .in("id", ids)
+        .in("acao", STATUS_QUE_PODEM_VOLTAR);
+
+      if (erroConsulta) {
+        console.error("Erro ao conferir status para voltar ASO:", erroConsulta);
+        return recusar("Não foi possível conferir o status atual do ASO. Tente novamente.", 500);
+      }
+
+      atuais?.forEach((atual) => statusAnterior.set(atual.id, atual.acao));
+      if (ids.some((id) => !statusAnterior.has(id))) {
+        return recusar("Há ASO que já foi enviado ou já voltou para Assinar. Atualize a lista e tente de novo.", 409);
+      }
     }
 
     const n8nResponse = await fetch(process.env.N8N_WEBHOOK_ENVIAR_ASOS_CONCLUIDOS_URL!, {
@@ -76,8 +116,10 @@ export async function POST(req: NextRequest) {
           unidade_id: auth.unidadeId,
           nome_paciente: item.paciente?.nome_paciente || null,
           sequencial_ficha: item.paciente?.sequencial_ficha || null,
-          acao: item.acao,
-          observacao: item.observacao || null,
+          acao: voltandoStatus ? "VOLTAR-STATUS" : item.acao,
+          observacao: voltandoStatus
+            ? `Voltou de ${statusAnterior.get(pacienteId)} para aguardando assinatura`
+            : item.observacao || null,
           usuario_id: auth.user.id,
           usuario_email: auth.user.email || null,
         };
