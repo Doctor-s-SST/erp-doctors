@@ -10,16 +10,18 @@ Integração dos agendamentos do SOC com as filas, a recepção e os indicadores
 | 2. Recepção | troca Fila de senhas \| Agendados do dia, busca de agendado (CPF, nome ou empresa) na ficha e vínculo automático do atendimento com o agendamento | feito (migração `2026-11-27_agendamentos_vinculo.sql`) |
 | 3. Filas | opção "Prioridade nas filas" (tempo de espera ou agendados no SOC primeiro) e selo do horário agendado na recepção e nas filas | feito (migração `2026-12-04_prioridade_fila_agendamento.sql`) |
 | 4. Indicadores | Dashboard > Agendamentos: comparecimento, não comparecimento, encaixe, pontualidade e aderência ao corpo médico por faixa de horário (ver abaixo) | feito (sem migração) |
+| 5. Agenda futura e ocupação | agendados de 4 dias úteis à frente, capacidade da agenda (horários livres do SOC), taxa de ocupação e relatório Agendamentos e Comparecimento | feito no código; ativar na ordem de "Ativar a agenda futura" (migração `2026-12-16_agenda_vagas.sql`) |
 
 ## Fontes no SOC (Exporta Dados)
 
-Todas pelo web service `ExportaDadosWs` (SOAP). O ED1 é pedido em `tipoSaida` xml, porque não aceita json (o SOC responde "Tipo de Retorno Não permitido / definido"); os demais em json. A leitura aceita json, xml e csv. Empresa principal, código do responsável (`codigoResponsavel`), código do usuário do web service na conta do SOC (`codigoUsuario`), username e chave de acesso do WS-Security, URL, usuário Agenda e o código e a chave de cada Exporta Dados ficam no banco, cadastrados em **Configurações > Integrações** (`integracao_soc`, `integracao_soc_exporta_dados`). O fluxo busca cada ED pelo identificador: `agendados_agenda` (ED1), `agendamentos_funcionario` (ED2) e `pedido_exame`.
+Todas pelo web service `ExportaDadosWs` (SOAP). O ED1 é pedido em `tipoSaida` xml, porque não aceita json (o SOC responde "Tipo de Retorno Não permitido / definido"); os demais em json. A leitura aceita json, xml e csv. Empresa principal, código do responsável (`codigoResponsavel`), código do usuário do web service na conta do SOC (`codigoUsuario`), username e chave de acesso do WS-Security, URL, usuário Agenda e o código e a chave de cada Exporta Dados ficam no banco, cadastrados em **Configurações > Integrações** (`integracao_soc`, `integracao_soc_exporta_dados`). O fluxo busca cada ED pelo identificador: `agendados_agenda` (ED1), `agendamentos_funcionario` (ED2), `pedido_exame` e `horarios_livres`.
 
 | Exporta Dados | Parâmetros usados | O que traz | Limite |
 |---|---|---|---|
 | ED1 – agendados por usuário Agenda | `codigoUsuarioAgenda`, `dataInicial`, `dataFinal` | empresa, funcionário, nome, CPF, `DATACOMPROMISSO` (só a data), `TIPOCOMPROMISSO` | não traz a hora |
 | ED2 – agendamentos do funcionário | `empresaTrabalho`, `codigoFuncionario`, `tipoBuscaFuncionario` = 1 | `agenda`, `data`, `horario`, `tipo`, `atendido`, `codigoAgendamento` | só agendamentos **futuros**; uma consulta por funcionário |
 | Pedido de Exame | só `empresa` = **código da empresa cliente** (não a principal), `funcionarioInicio` = 1, `funcionarioFim` = 9999, `paramData` = 1, `dataInicio` e `dataFim` (com outros parâmetros, mesmo vazios, o SOC não devolve os pedidos) | `SEQUENCIAFICHA`, empresa, funcionário, CPF, `DATAFICHA`, exames | período de até 30 dias; uma linha por exame |
+| Horários livres da agenda | `empresaTrabalho` = empresa principal, `codigoAgenda` = usuário Agenda, `dataInicio`, `dataFim`, `statusAgendaFiltro` = 1 | `empresa`, `nome`, `data`, `horario`, `codigoAgenda`, `nomeAgenda`, `statusAgenda` | período de até 30 dias; uma linha por **vaga livre** (horário repetido = mais de uma vaga); não informa a capacidade nem as vagas ocupadas |
 
 O web service não aceita requisições em paralelo (a integração pode ser desligada pelo SOC). O fluxo faz uma chamada por vez.
 
@@ -27,18 +29,37 @@ O web service não aceita requisições em paralelo (a integração pode ser des
 
 Arquivo para importar: [`docs/n8n/sincronizar_agendamentos_soc.json`](n8n/sincronizar_agendamentos_soc.json) (sem segredos: tudo vem do banco).
 
-1. Roda às 7h, 12h e 17h, de segunda a sábado (fuso de São Paulo), ou manualmente.
+1. Roda a cada hora, das 7h às 17h, de segunda a sábado (fuso de São Paulo), ou manualmente.
 2. Nodes do Supabase leem `integracao_soc` (todas as unidades; a que estiver sem usuário Agenda ou sem o ED1 ativo fica registrada como `falha_consulta` com o motivo, visível em Integrações), `integracao_soc_exporta_dados` (ativos) e os agendamentos que já têm horário.
-3. Período: de hoje até o próximo dia útil (na sexta, vai até segunda, incluindo o fim de semana). Como o ED2 só devolve agendamentos futuros, o horário é obtido **no dia anterior**; quem é agendado para o próprio dia fica sem horário.
-4. **Monta consultas iniciais** gera uma consulta por unidade ao ED1 → **Loop consultas**.
+3. Período: de hoje até **4 dias úteis à frente**, incluindo o fim de semana (constante `DIAS_UTEIS_A_FRENTE`). Como o ED2 só devolve agendamentos futuros, o horário é obtido **antes do dia**; quem é agendado para o próprio dia fica sem horário.
+4. **Monta consultas iniciais** gera, por unidade, uma consulta ao ED1 e uma aos horários livres (30 dias terminando no fim do período, para completar o histórico) → **Loop consultas**.
 5. Cada chamada ao SOC, dentro de um loop (lote de 1), passa por: **Prepara segurança** (nonce, created e binário `digestInput`) → **Crypto** (SHA1 em base64 = PasswordDigest) → **Monta SOAP** (envelope com `wsse:Security`, username e PasswordDigest; as chaves não seguem adiante) → **HTTP Request** (`ws_url`, formato de resposta no padrão do node, erro segue adiante; não use "Response Format: Text", que entrega o stream compactado em vez do XML) → **Interpreta resposta** (erro do ED, `faultstring` do WS-Security ou dados) → volta ao loop. O cabeçalho é gerado logo antes de cada envio porque o timestamp vale 1 minuto.
-6. **Monta consultas por empresa**, a partir do ED1: um **Pedido de Exame por empresa** com agendado (parâmetro `empresa` = código da empresa cliente; funcionários 1–9999, que dá para trocar nas constantes `FUNCIONARIO_INICIO`/`FUNCIONARIO_FIM` do node; até 200 por execução) e um **ED2 por funcionário** com agendamento futuro ainda sem horário (até 300). **Há consultas por empresa?** → **Loop por empresa**, com a mesma sequência de nodes.
-7. **Monta sincronização** junta tudo: horário e código do agendamento vêm do ED2; o sequencial da ficha é o da mesma data do agendamento ou, se não houver, o mais recente até essa data.
-8. **Gravar sincronização** insere uma linha por unidade em `agendamentos_sincronizacoes`. O trigger chama `sincronizar_agendamentos`, guarda o resultado e descarta a lista recebida. Se o ED1 da unidade falhar (ou não estiver configurado), a linha fica como `falha_consulta` e nada é gravado. As últimas execuções aparecem em Configurações > Integrações.
+6. **Monta consultas por empresa**, a partir do ED1: um **Pedido de Exame por empresa** com agendado (parâmetro `empresa` = código da empresa cliente; funcionários 1–9999, que dá para trocar nas constantes `FUNCIONARIO_INICIO`/`FUNCIONARIO_FIM` do node; até 200 por execução) e um **ED2 por funcionário** com agendamento futuro ainda sem horário (até 300 por execução, das datas mais próximas para as mais distantes; o que passar do limite fica para a próxima execução). No que sobrar do limite, o ED2 é refeito para os agendados até o próximo dia útil que já têm horário, para pegar quem mudou de horário no mesmo dia. **Há consultas por empresa?** → **Loop por empresa**, com a mesma sequência de nodes.
+7. **Monta sincronização** junta tudo: horário e código do agendamento vêm do ED2; o sequencial da ficha é o da mesma data do agendamento ou, se não houver, o mais recente até essa data. As vagas livres são contadas por dia e horário (`vagas`). Se o Exporta Dados `horarios_livres` não estiver cadastrado e ativo, se a consulta falhar ou se o SOC não devolver nenhuma vaga de hoje em diante, elas não são gravadas e a execução fica com aviso em Integrações (código de agenda errado pareceria agenda 100% cheia).
+8. **Gravar sincronização** insere uma linha por unidade em `agendamentos_sincronizacoes`. O trigger chama `sincronizar_agendamentos`, guarda o resultado e descarta a lista recebida; depois grava as vagas com `sincronizar_vagas_agenda` (falha nas vagas não desfaz os agendamentos e aparece em `resultado.erro_vagas`). Se o ED1 da unidade falhar (ou não estiver configurado), a linha fica como `falha_consulta` e nada é gravado. As últimas execuções aparecem em Configurações > Integrações.
 
 WS-Security é o padrão em todas as chamadas (username e chave de acesso de Integrações). A coluna `integracao_soc.ws_security` (fora da tela) desliga o cabeçalho, se algum dia for preciso.
 
 Para ativar: rodar as duas migrações; em Configurações > Integrações, preencher URL do web service, empresa principal, usuário Agenda (ex.: 9010 na Praia Grande) e código e chave dos três Exporta Dados; importar o fluxo, escolher a credencial do Supabase (service_role) nos quatro nodes do Supabase e executar manualmente uma vez.
+
+### Ativar a agenda futura
+
+Nesta ordem:
+
+1. Rodar a migração `2026-12-16_agenda_vagas.sql` (o fluxo antigo continua funcionando com ela; o fluxo novo falha sem ela, porque envia a coluna `vagas`).
+2. Publicar a versão do sistema. Antes do passo 4, a capacidade aparece como "—".
+3. Em Configurações > Integrações, preencher código e chave de **Horários Livres da Agenda** (`horarios_livres`).
+4. Importar de novo `docs/n8n/sincronizar_agendamentos_soc.json`, escolher a credencial do Supabase nos quatro nodes, desativar o fluxo antigo e executar uma vez manualmente. A primeira execução demora mais (até 300 consultas de horário, uma por vez).
+5. Conferir um dia na tela do SOC: total de vagas da grade = vagas livres + agendados. Conferir também, à tarde, se os horários livres de hoje que já passaram continuam vindo do SOC; se não vierem, a capacidade do dia diminui ao longo do dia.
+
+## Tabela `agenda_vagas`
+
+Uma linha por unidade e dia consultado: `vagas_livres` (total), `por_horario` (`{"13:40": 1}`) e `sincronizado_em`. Dia com zero vagas = agenda cheia ou sem grade; dia sem linha = nunca consultado.
+
+- **De hoje em diante**, cada sincronização regrava o dia. Depois que o dia passa, vale a última gravação feita nele.
+- **Dias passados** só são completados se ainda não tiverem linha, e se houver agendamentos sincronizados no dia; dia sem nenhuma vaga livre entra com zero, ou seja, agenda cheia (recupera o histórico desde o início da sincronização, até 30 dias).
+
+A capacidade não é gravada: é sempre **vagas livres + agendados que continuam na agenda** (`removido_soc_em` nulo), calculada em `lib/agenda-vagas.ts`. Encaixe marcado na agenda do SOC fora da grade conta como agendado e aumenta a capacidade.
 
 ## Tabela `agendamentos`
 
@@ -84,20 +105,37 @@ Ao lado do contador de pacientes (recepção e filas) fica o **ícone de agenda 
 
 Objetivo: tirar o agendamento do modo reativo para o proativo, conhecendo o índice de encaixe e de não comparecimento para dimensionar a agenda e ajustá-la ao corpo médico disponível.
 
-Tela: **Dashboard > Agendamentos** (admin), com os mesmos filtros de período do dashboard (diário, período, mensal). Cálculo no navegador (`lib/indicadores-agendamento.ts`, tela `dashboards/atendimento/components/AgendamentosDashboard.tsx`) a partir de `agendamentos`, `atendimentos` e `profissionais` da unidade; sem migração e sem função nova no banco. Fuso de São Paulo.
+Tela: **Dashboard > Agendamentos** (admin), com os mesmos filtros de período do dashboard (diário, período, mensal). Cálculo no navegador (`lib/indicadores-agendamento.ts`, tela `dashboards/atendimento/components/AgendamentosDashboard.tsx`) a partir de `agendamentos`, `atendimentos`, `atendimento_exames` e `agenda_vagas` da unidade; sem função nova no banco. Fuso de São Paulo.
 
 | Indicador | Cálculo |
 |---|---|
+| Horários disponíveis | capacidade da agenda: vagas livres + agendados que continuam na agenda, somando só os dias com consulta de vagas (o card avisa quantos dias com agendados ficaram de fora) |
+| % Adesão à agenda / Taxa de ocupação | agendados que continuam na agenda ÷ horários disponíveis, nos mesmos dias. Encaixes não entram |
 | Agendados | agendamentos do período na agenda do SOC (os que saíram da agenda, mas o paciente veio, também contam) |
 | Compareceram | agendados com atendimento vinculado |
 | Faltas | agendados de dias já encerrados sem atendimento; os de hoje (ou futuros) ainda sem chegada ficam como **pendentes**, fora das taxas (o card mostra quantos de hoje já passaram do horário + 15 min sem chegar) |
-| Comparecimento / Não comparecimento | compareceram ÷ (compareceram + faltas) / faltas ÷ (compareceram + faltas) |
-| Encaixe | atendimentos não cancelados sem agendamento vinculado ÷ atendimentos não cancelados |
+| % Comparecimento / % Não comparecimento | compareceram ÷ (compareceram + faltas) / faltas ÷ (compareceram + faltas) |
+| % Encaixe | atendimentos não cancelados sem agendamento vinculado ÷ atendimentos não cancelados |
 | Agendados no dia | agendados sem horário cuja primeira sincronização foi no próprio dia (o ED2, que traz o horário, não retorna o dia corrente) |
-| Cancelados / remarcados | saíram da agenda do SOC (`removido_soc_em`) e o paciente não veio |
-| Pontualidade | chegada (emissão da senha) − horário agendado: adiantado (mais de 15 min antes), no horário (±15 min), atrasado (mais de 15 min depois); atraso médio de quem chegou depois do horário |
+| Cancelados / remarcados | saíram da agenda do SOC (`removido_soc_em`) e o paciente não veio. Com 4 dias úteis de antecedência, cancelamentos que antes não eram vistos passam a contar |
+| Pontualidade | chegada (emissão da senha) − horário agendado: adiantado (mais de 15 min antes), no horário (±15 min), atrasado (mais de 15 min depois) |
 | Aderência ao corpo médico | por faixa de hora, médias por dia: agendados (pela hora agendada), chegadas (emissão da senha), **Atendendo** = profissionais diferentes que iniciaram algum exame na faixa (`atendimento_exames.profissional`/`iniciado_em`) e **agendados por profissional** = agendados ÷ atendendo (vazio se ninguém atendeu), em dois gráficos de barras com o mesmo eixo de horários (demanda: agendados × chegadas; carga: agendados por profissional, com barra mais escura nas faixas mais carregadas, "sem prof." em vermelho quando agendados chegaram e ninguém atendeu, e os números na dica ao passar o mouse) e na tabela ao lado. A escala cadastrada dos profissionais não entra no indicador. Médias e percentuais da aba são arredondados para inteiros |
 
-Turno (filtro do topo do dashboard): agendamento pelo horário agendado (sem horário, pela chegada; sem os dois, só no Dia todo), atendimento pela emissão da senha; as faixas ficam em 06h–11h (manhã) ou 12h–19h (tarde).
+**Próximos dias** (`ProximosDias.tsx`), logo abaixo dos cards: taxa de ocupação, agendados, capacidade e vagas livres de hoje e dos 4 próximos dias úteis (fim de semana só se tiver agenda). Segue o turno, mas não o período do dashboard.
 
-Recortes: gráfico por dia (compareceram, faltas, pendentes e encaixes) e tabelas por empresa (com busca) e por tipo de compromisso, ordenáveis por coluna, com barra de distribuição (vieram, faltas, pendentes), linha de total e não comparecimento colorido (até 10% verde, até 20% âmbar, acima vermelho). Os indicadores valem a partir do início da sincronização; períodos anteriores aparecem só com encaixes.
+Turno (filtro do topo do dashboard): vagas livres pelo horário; agendamento pelo horário agendado (sem horário, pela chegada; sem os dois, só no Dia todo), atendimento pela emissão da senha; as faixas ficam em 06h–11h (manhã) ou 12h–19h (tarde).
+
+Recortes: gráfico por dia com duas barras (horários disponíveis ao lado de compareceram, faltas, pendentes e encaixe empilhados) e tabelas por empresa (com busca) e por tipo de compromisso, ordenáveis por coluna, com barra de distribuição (vieram, faltas, pendentes), linha de total e não comparecimento colorido (até 10% verde, até 20% âmbar, acima vermelho). Os indicadores valem a partir do início da sincronização; períodos anteriores aparecem só com encaixes.
+
+## Relatório Agendamentos e Comparecimento
+
+Menu **Relatórios > Agendamentos** (`/sistema-filas/relatorios/agendamentos`; mesmos perfis do relatório de atendimento) ou botão "Relatório analítico" do dashboard, que abre com o mesmo período. Código: `relatorios/agendamentos/`, `lib/relatorio-agendamentos.ts` e `lib/relatorio-agendamentos-excel.ts`.
+
+- **Padrão:** mesmo visual e uso do relatório de atendimento. Escolher o período e clicar em **Carregar Dados**; os demais filtros agem na hora sobre o que foi carregado. Pelo atalho do dashboard, já abre carregado.
+- **Filtros:** período (hoje, ontem, últimos 7, 15 ou 30 dias, próximos 7 dias ou personalizado), horário (manhã/tarde pelo horário agendado; sem horário, pela chegada), empresa e tipo de atendimento (tipo de compromisso do SOC), com várias escolhas, situação e busca por nome, código do funcionário, sequencial ou senha. Os índices seguem os filtros.
+- **Situação:** Compareceu (atendimento vinculado), Falta (dia encerrado sem atendimento), Pendente (hoje ou dia futuro) e Cancelado / remarcado (saiu da agenda e não veio).
+- **Índices:** % comparecimento e % falta sobre compareceram + faltas; cancelados ficam fora dos agendados.
+- **Agrupar por:** sem agrupar, lista analítica (um agendamento por linha); ou resumo por empresa, tipo ou dia. Todas as colunas das tabelas são ordenáveis pelo cabeçalho; linhas sem chegada ou sem índice ficam no fim. Filtrar por situação restringe também os índices.
+- **Imprimir:** lista analítica ou o resumo agrupado que estiver na tela, na mesma ordem.
+- **Excel:** abas Analítico, Por empresa, Por tipo e Por dia, com os filtros aplicados.
+- Encaixes (atendimentos sem agendamento) não entram: estão no dashboard e no relatório de atendimento. CPF não é exibido nem exportado.

@@ -19,10 +19,11 @@
 | Kanban e Fluxo de especialidades | `components/kanban/KanbanExames.tsx`, `components/kanban/FluxoEspecialidades.tsx` (pacote `@xyflow/react`), `components/kanban/DialogRecepcaoFluxo.tsx`; importação de exames por planilha em `components/kanban/ImportarExames.tsx` (`xlsx-js-style`) |
 | gestão de produtividade (antiga gestão de tempo) | `dashboards/atendimento/components/GestaoTempoDashboard.tsx`, `lib/gestao-tempo.ts`, `lib/exportar-gestao-tempo.ts`; meta no `components/kanban/KanbanExames.tsx` |
 | turno do dashboard (Dia todo, Manhã, Tarde) | `lib/turno.ts`; `dashboards/atendimento/page.tsx` (escolhe `get_dashboard_completo` ou `get_dashboard_completo_turno`) e filtros nas abas |
-| indicadores de agendamento | `dashboards/atendimento/components/AgendamentosDashboard.tsx`, `lib/indicadores-agendamento.ts` (ver [agendamentos.md](agendamentos.md)) |
+| indicadores de agendamento | `dashboards/atendimento/components/AgendamentosDashboard.tsx`, `dashboards/atendimento/components/ProximosDias.tsx`, `lib/indicadores-agendamento.ts`, `lib/agenda-vagas.ts` (ver [agendamentos.md](agendamentos.md)) |
+| relatório de agendamentos | `sistema-filas/relatorios/agendamentos/`, `lib/relatorio-agendamentos.ts`, `lib/relatorio-agendamentos-excel.ts` |
 | integrações (SOC) | `configuracoes/integracoes/page.tsx`, funções `get_integracao_soc` e `salvar_integracao_soc` |
 | prioridade dos agendados nas filas | `hooks/useAgendamentosFila.ts`, `components/recepcao/HorarioAgendado.tsx`, `compararPrioridadeAgendamento` e `idsComPrioridade` em `lib/agendamentos.ts`; ordenação em `senhas-recepcao/page.tsx` e `filas/[id]/page.tsx`; opção em `configuracoes/unidade` |
-| agendamentos do SOC | fluxo n8n `docs/n8n/sincronizar_agendamentos_soc.json`, tabelas `agendamentos` e `agendamentos_sincronizacoes`, função `sincronizar_agendamentos`, `docs/agendamentos.md` |
+| agendamentos do SOC | fluxo n8n `docs/n8n/sincronizar_agendamentos_soc.json`, tabelas `agendamentos`, `agenda_vagas` e `agendamentos_sincronizacoes`, funções `sincronizar_agendamentos` e `sincronizar_vagas_agenda`, `docs/agendamentos.md` |
 | totem de autoatendimento | `(full-width-pages)/totem/page.tsx`, `lib/totem.ts`, `api/totem/route.ts`, fluxo n8n `docs/n8n/totem_soc.json`, migração `2026-12-11_totem.sql`; perfil `totem` em `lib/proxy-supabase.ts`, `SignInForm.tsx`, `UserFormDialog.tsx` e `configuracoes/users` (ver [totem.md](totem.md)) |
 | relatórios | `sistema-filas/relatorios/*`, `src/app/api/relatorio*` |
 | indicadores | `analise-dados/*`, `api/indicadores*` |

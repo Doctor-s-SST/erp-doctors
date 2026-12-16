@@ -39,6 +39,11 @@ const EXPORTA_DADOS_PADRAO = [
         uso: "Sequencial da ficha e busca por CPF.",
     },
     {
+        identificador: "horarios_livres",
+        nome: "Horários Livres da Agenda",
+        uso: "Vagas livres por dia: capacidade e ocupação da agenda.",
+    },
+    {
         identificador: "cadastro_funcionario_cpf",
         nome: "Cadastro de funcionário por CPF (Busca avançada)",
         uso: "Totem: confirma no SOC quem chega sem agendamento.",
@@ -245,7 +250,7 @@ interface Sincronizacao {
     created_at: string;
     situacao: string | null;
     quantidade: number | null;
-    resultado: { gravados?: number; removidos?: number } | null;
+    resultado: { gravados?: number; removidos?: number; dias_com_vagas?: number; erro_vagas?: string } | null;
     erros: unknown[] | null;
     erro: string | null;
 }
@@ -646,7 +651,7 @@ export default function IntegracoesPage() {
                         <div className="flex items-center justify-between">
                             <div>
                                 <h2 className="text-[11px] font-black uppercase tracking-widest text-slate-500">Sincronização de agendamentos</h2>
-                                <p className="text-[11px] text-slate-500">Últimas execuções (7h, 12h e 17h, de segunda a sábado).</p>
+                                <p className="text-[11px] text-slate-500">Últimas execuções (a cada hora, das 7h às 17h, de segunda a sábado).</p>
                             </div>
                             <Button variant="ghost" size="icon" onClick={() => void carregar()} aria-label="Atualizar" className="h-8 w-8">
                                 <RefreshCw className="w-4 h-4" />
@@ -662,18 +667,23 @@ export default function IntegracoesPage() {
                                 {sincronizacoes.map((s) => {
                                     const ok = s.situacao === "ok";
                                     const qtdErros = Array.isArray(s.erros) ? s.erros.length : 0;
+                                    const avisoVagas = (Array.isArray(s.erros) ? s.erros : []).find(
+                                        (e) => (e as { etapa?: string } | null)?.etapa === "Horários livres da agenda"
+                                    ) as { erro?: string } | undefined;
+                                    const erroVagas = s.resultado?.erro_vagas ?? avisoVagas?.erro;
                                     return (
                                         <li key={s.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
                                             {ok ? <CheckCircle2 className="w-4 h-4 text-emerald-500" /> : <XCircle className="w-4 h-4 text-red-500" />}
                                             <span className="font-bold">{formatarDataHora(s.created_at)}</span>
                                             <span className="text-slate-500">
                                                 {ok
-                                                    ? `${s.quantidade ?? 0} agendado(s) · ${s.resultado?.gravados ?? 0} gravado(s) · ${s.resultado?.removidos ?? 0} removido(s) do SOC`
+                                                    ? `${s.quantidade ?? 0} agendado(s) · ${s.resultado?.gravados ?? 0} gravado(s) · ${s.resultado?.removidos ?? 0} removido(s) do SOC${s.resultado?.dias_com_vagas ? ` · vagas de ${s.resultado.dias_com_vagas} dia(s)` : ""}`
                                                     : s.situacao === "falha_consulta"
                                                         ? "Falha ao consultar o SOC; nada gravado"
                                                         : `Erro ao gravar: ${s.erro ?? ""}`}
                                             </span>
                                             {qtdErros > 0 && <span className="text-amber-600">{qtdErros} aviso(s) na consulta</span>}
+                                            {ok && erroVagas && <span className="text-amber-600">Horários livres: {erroVagas}</span>}
                                         </li>
                                     );
                                 })}
