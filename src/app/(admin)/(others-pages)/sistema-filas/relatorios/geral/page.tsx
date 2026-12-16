@@ -267,6 +267,10 @@ export default function PaginaRelatorio() {
             item => item.cabecalho?.encaixe === true
         ).length;
 
+        // Mesmo critério do relatório de exames pendentes: realizado é o exame com a marca `realizado`.
+        const exames = dadosFiltradosOrdenados.flatMap(item => item.exames_atendimento || []);
+        const examesRealizados = exames.filter((ex: any) => ex.realizado).length;
+
         const tempos = dadosFiltradosOrdenados.map(item => {
 
             const tempo =
@@ -317,6 +321,9 @@ export default function PaginaRelatorio() {
             normais,
             preferenciais,
             encaixes,
+            totalExames: exames.length,
+            examesRealizados,
+            examesNaoRealizados: exames.length - examesRealizados,
             mediaTempo: formatarSegundos(mediaSegundos),
             maiorTempo: formatarSegundos(maiorTempo),
             menorTempo: formatarSegundos(menorTempo)
@@ -734,7 +741,7 @@ export default function PaginaRelatorio() {
                         </div>
                     </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4">
 
                         <div className="bg-background border border-border rounded-2xl p-5">
                             <p className="text-[10px] uppercase font-black text-muted-foreground">
@@ -758,6 +765,34 @@ export default function PaginaRelatorio() {
                                         Preferencial:
                                         <span className="font-bold ml-1 text-amber-600">
                                             {indicadores.preferenciais}
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="bg-background border border-border rounded-2xl p-5">
+                            <p className="text-[10px] uppercase font-black text-muted-foreground">
+                                Total de Exames
+                            </p>
+
+                            <div className="mt-3">
+                                <div className="text-3xl font-black">
+                                    {indicadores.totalExames}
+                                </div>
+
+                                <div className="mt-2 text-xs space-y-1">
+                                    <div>
+                                        Realizados:
+                                        <span className="font-bold ml-1 text-emerald-600">
+                                            {indicadores.examesRealizados}
+                                        </span>
+                                    </div>
+
+                                    <div>
+                                        Não realizados:
+                                        <span className="font-bold ml-1 text-red-600">
+                                            {indicadores.examesNaoRealizados}
                                         </span>
                                     </div>
                                 </div>
