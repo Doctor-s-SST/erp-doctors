@@ -19,10 +19,11 @@
 | Kanban e Fluxo de especialidades | `components/kanban/KanbanExames.tsx`, `components/kanban/FluxoEspecialidades.tsx` (pacote `@xyflow/react`), `components/kanban/DialogRecepcaoFluxo.tsx`; importação de exames por planilha em `components/kanban/ImportarExames.tsx` (`xlsx-js-style`) |
 | gestão de produtividade (antiga gestão de tempo) | `dashboards/atendimento/components/GestaoTempoDashboard.tsx`, `lib/gestao-tempo.ts`, `lib/exportar-gestao-tempo.ts`; meta no `components/kanban/KanbanExames.tsx` |
 | turno do dashboard (Dia todo, Manhã, Tarde) | `lib/turno.ts`; `dashboards/atendimento/page.tsx` (escolhe `get_dashboard_completo` ou `get_dashboard_completo_turno`) e filtros nas abas |
-| indicadores de agendamento | `dashboards/atendimento/components/AgendamentosDashboard.tsx`, `lib/indicadores-agendamento.ts` (ver [agendamentos.md](agendamentos.md)) |
-| integrações (SOC) | `configuracoes/integracoes/page.tsx`, funções `get_integracao_soc` e `salvar_integracao_soc` |
+| indicadores de agendamento | `dashboards/atendimento/components/AgendamentosDashboard.tsx`, `dashboards/atendimento/components/ProximosDias.tsx`, `lib/indicadores-agendamento.ts`, `lib/agenda-vagas.ts` (ver [agendamentos.md](agendamentos.md)) |
+| relatório de agendamentos | `sistema-filas/relatorios/agendamentos/`, `lib/relatorio-agendamentos.ts`, `lib/relatorio-agendamentos-excel.ts` |
+| integrações (SOC) | `configuracoes/integracoes/` (lista de Exporta Dados e web services em `catalogo.ts`), funções `get_integracao_soc` e `salvar_integracao_soc` |
 | prioridade dos agendados nas filas | `hooks/useAgendamentosFila.ts`, `components/recepcao/HorarioAgendado.tsx`, `compararPrioridadeAgendamento` e `idsComPrioridade` em `lib/agendamentos.ts`; ordenação em `senhas-recepcao/page.tsx` e `filas/[id]/page.tsx`; opção em `configuracoes/unidade` |
-| agendamentos do SOC | fluxo n8n `docs/n8n/sincronizar_agendamentos_soc.json`, tabelas `agendamentos` e `agendamentos_sincronizacoes`, função `sincronizar_agendamentos`, `docs/agendamentos.md` |
+| agendamentos do SOC | fluxo n8n `docs/n8n/sincronizar_agendamentos_soc.json`, tabelas `agendamentos`, `agenda_vagas` e `agendamentos_sincronizacoes`, funções `sincronizar_agendamentos` e `sincronizar_vagas_agenda`, `docs/agendamentos.md` |
 | totem de autoatendimento | `(full-width-pages)/totem/page.tsx`, `lib/totem.ts`, `api/totem/route.ts`, fluxo n8n `docs/n8n/totem_soc.json`, migração `2026-12-11_totem.sql`; perfil `totem` em `lib/proxy-supabase.ts`, `SignInForm.tsx`, `UserFormDialog.tsx` e `configuracoes/users` (ver [totem.md](totem.md)) |
 | relatórios | `sistema-filas/relatorios/*`, `src/app/api/relatorio*` |
 | indicadores | `analise-dados/*`, `api/indicadores*` |
@@ -49,7 +50,11 @@ Crie `page.tsx`, defina permissão no proxy (`ROUTE_PERMISSIONS`), adicione ao m
 
 ## Nova rota de API
 
-Use `getAuthSession()` no início do handler, use `auth.unidadeId` em vez de dados do corpo, chame o n8n somente pelo servidor com `x-api-key` e documente em `api.md` e no Swagger.
+Use `getAuthSession()` no início do handler, use `auth.unidadeId` em vez de dados do corpo, chame o n8n somente pelo servidor, com `chamarN8n` de `src/lib/n8n.ts` (inclui o `x-api-key`), e documente em `api.md` e no Swagger.
+
+## Nova consulta ao SOC
+
+Não escreva código, chave, empresa ou URL no fluxo: inclua o Exporta Dados em `configuracoes/integracoes/catalogo.ts`, envie `unidade_id` ao fluxo, leia `integracao_soc` e `integracao_soc_exporta_dados` pelo identificador e faça uma chamada por vez. Modelo: `docs/n8n/importar_ficha_soc.json`. Documente em [integracoes.md](integracoes.md).
 
 ## Novo estado de atendimento
 
@@ -87,7 +92,7 @@ Pendências de segurança levantadas em outubro de 2026 (detalhes na seção 9 d
 - `gerar_senha_novo` sem trava e com data do servidor, podendo repetir senha com o aplicativo Java;
 - `POST /api/gerar-declaracao` não valida sessão;
 - distribuidor SSE sem autenticação e com CORS aberto: quem souber o `unidadeId` recebe filas, nomes de pacientes e chat; porta 8765 também exposta direto na VPS; sem reconexão automática ao banco (ver [distribuidor-sse.md](distribuidor-sse.md#pontos-de-atenção));
-- senha do usuário SOC e `x-api-key` escritas dentro de nodes do n8n, em vez do cofre de credenciais;
+- senha do usuário SOC e `x-api-key` escritas dentro de nodes do n8n, em vez do cofre de credenciais (situação por fluxo em [integracoes.md](integracoes.md));
 - `consultar_relatorio` termina com erro em cerca de 63% das execuções; investigar consultas a jobs inexistentes ou expirados;
 - na VPS: firewall não sincronizado, UFW inativo, EasyPanel e portas do Docker Swarm expostas, imagens `latest` e backup apenas semanal.
 

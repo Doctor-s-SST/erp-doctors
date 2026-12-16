@@ -932,7 +932,12 @@ export default function RecepcaoPage() {
             });
 
             if (!response.ok) {
-                throw new Error("Falha ao buscar ficha");
+                const recusa = await response.json().catch(() => null);
+                toast.error("Falha ao buscar ficha", {
+                    id: toastId,
+                    description: response.status === 422 ? recusa?.error : undefined,
+                });
+                return;
             }
 
             const data = await response.json();

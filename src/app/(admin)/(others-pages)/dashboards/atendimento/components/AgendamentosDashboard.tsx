@@ -2,15 +2,16 @@
 
 /**
  * Dashboard > Agendamentos: indicadores do time de agendamento (fase 4).
- * Comparecimento, não comparecimento, encaixe, agendados no dia, pontualidade,
- * cancelados, agendados × corpo médico por faixa de horário e recortes por
+ * Ocupação dos próximos dias, horários disponíveis, adesão à agenda,
+ * comparecimento, encaixe, agendados no dia, pontualidade, cancelados, agendados × corpo médico por faixa de horário e recortes por
  * empresa e tipo de compromisso. Respeita o período e o turno do dashboard.
  */
 
 import { useMemo, useState } from "react"
+import Link from "next/link"
 import { useQuery } from "@tanstack/react-query"
 import { format } from "date-fns"
-import { ArrowDown, ArrowUp, ArrowUpDown, Info, RefreshCcw, Search } from "lucide-react"
+import { ArrowDown, ArrowUp, ArrowUpDown, FileText, Info, RefreshCcw, Search } from "lucide-react"
 import {
     Bar,
     BarChart,
@@ -36,6 +37,7 @@ import {
     type LinhaFaixa,
     type LinhaRecorte,
 } from "@/lib/indicadores-agendamento"
+import { ProximosDias } from "./ProximosDias"
 
 const COR = {
     compareceram: "#10b981",
@@ -44,6 +46,11 @@ const COR = {
     encaixes: "#f59e0b",
     agendados: "#3b82f6",
     chegadas: "#f59e0b",
+}
+
+/** Dias com agendados e sem consulta de vagas ficam fora da capacidade e da adesão. */
+function avisoSemVagas(dias: number): string {
+    return dias ? ` · ${dias} ${dias === 1 ? "dia sem consulta" : "dias sem consulta"}` : ""
 }
 
 /** Não comparecimento: até 10% verde, até 20% âmbar, acima vermelho. */
@@ -83,7 +90,7 @@ export function AgendamentosDashboard({
 
     if (error) {
         return (
-            <Card className="dark:border-gray-800 dark:bg-gray-900">
+            <Card className="ring-slate-400 dark:bg-gray-900 dark:ring-gray-600">
                 <CardContent className="p-6 text-center text-sm text-red-500">
                     Não foi possível carregar os indicadores de agendamento.
                 </CardContent>
@@ -108,31 +115,64 @@ export function AgendamentosDashboard({
                 <p className="text-xs text-gray-500">
                     Agendamentos do SOC × atendimentos de <b>{periodo}</b>. Faltas contam só dias encerrados; agendados de hoje que ainda não chegaram ficam como pendentes.
                 </p>
-                {isFetching && <RefreshCcw className="h-3.5 w-3.5 animate-spin text-emerald-500" />}
+                <div className="flex items-center gap-2">
+                    {isFetching && <RefreshCcw className="h-3.5 w-3.5 animate-spin text-emerald-500" />}
+                    <Link
+                        href={`/sistema-filas/relatorios/agendamentos?inicio=${inicio}&fim=${fim}`}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-3 py-1.5 text-[11px] font-bold uppercase text-white hover:bg-sky-700"
+                    >
+                        <FileText className="h-3.5 w-3.5" /> Relatório analítico
+                    </Link>
+                </div>
             </div>
 
-            {/* RESUMO */}
-            <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-                <Indicador titulo="Agendados" valor={String(ind.agendados)} detalhe={ind.pendentes ? `${ind.pendentes} ainda não chegaram hoje` : "no período"} />
+            {/* PRÓXIMOS DIAS: não depende do período do filtro */}
+            {/* RESUMO: 5 cards na primeira linha e 4 na segunda, ocupando a largura toda */}
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-20 lg:*:col-span-4 lg:*:nth-[n+6]:col-span-5">
                 <Indicador
-                    titulo="Comparecimento"
+                    titulo="Horários disponíveis"
+                    valor={ind.agenda.capacidade === null ? "—" : String(ind.agenda.capacidade)}
+                    detalhe={
+                        ind.agenda.capacidade === null
+                            ? "sem consulta de vagas do SOC no período"
+                            : `vagas oferecidas · ${ind.agenda.livres} livres${avisoSemVagas(ind.agenda.diasSemVagas)}`
+                    }
+                />
+                <Indicador
+                    titulo="Agendados"
+                    valor={String(ind.agendados)}
+                    detalhe={ind.pendentes ? `${ind.pendentes} ainda não chegaram` : "no período"}
+                />
+                <Indicador
+                    titulo="% Adesão à agenda"
+                    valor={formatarPercentual(ind.agenda.adesao)}
+                    cor={COR.agendados}
+                    detalhe={
+                        ind.agenda.capacidade === null
+                            ? "depende dos horários disponíveis"
+                            : `${ind.agenda.ocupadas} de ${ind.agenda.capacidade} vagas ocupadas`
+                    }
+                    barra={ind.agenda.adesao}
+                />
+                <Indicador
+                    titulo="% Comparecimento"
                     valor={formatarPercentual(ind.taxaComparecimento)}
                     cor={COR.compareceram}
                     detalhe={`${ind.compareceram} compareceram`}
                     barra={ind.taxaComparecimento}
                 />
                 <Indicador
-                    titulo="Não comparecimento"
+                    titulo="% Não comparecimento"
                     valor={formatarPercentual(ind.taxaFalta)}
                     cor={COR.faltas}
-                    detalhe={`${ind.faltas} faltas em dias encerrados${ind.atrasadosHoje ? ` · hoje, ${ind.atrasadosHoje} com horário passado e ainda sem chegar` : ""}`}
+                    detalhe={`${ind.faltas} faltas${ind.atrasadosHoje ? ` · hoje, ${ind.atrasadosHoje} atrasados sem chegar` : ""}`}
                     barra={ind.taxaFalta}
                 />
                 <Indicador
-                    titulo="Encaixe"
+                    titulo="% Encaixe"
                     valor={formatarPercentual(ind.taxaEncaixe)}
                     cor={COR.encaixes}
-                    detalhe={`${ind.encaixes} de ${ind.atendimentos} atendimentos sem agendamento`}
+                    detalhe={`${ind.encaixes} de ${ind.atendimentos} atendimentos`}
                     barra={ind.taxaEncaixe}
                 />
                 <Indicador
@@ -148,13 +188,17 @@ export function AgendamentosDashboard({
                     barra={totalPont ? pont.noHorario / totalPont : null}
                     cor="#0ea5e9"
                 />
-                <Indicador titulo="Atraso médio" valor={pont.atrasoMedio === null ? "—" : `${pont.atrasoMedio} min`} detalhe="de quem chegou depois do horário" />
             </div>
 
+            <ProximosDias unidadeId={unidadeId} turno={turno} />
+
             {/* POR DIA */}
-            <Card className="dark:border-gray-800 dark:bg-gray-900">
+            <Card className="ring-slate-400 dark:bg-gray-900 dark:ring-gray-600">
                 <CardHeader className="border-b p-3 dark:border-gray-800">
-                    <CardTitle className="text-sm font-black uppercase text-gray-600 dark:text-gray-100">Comparecimento e encaixes por dia</CardTitle>
+                    <CardTitle className="text-sm font-black uppercase text-gray-600 dark:text-gray-100">Comparecimento e encaixe por dia</CardTitle>
+                    <p className="text-[11px] text-gray-500">
+                        Primeira barra: horários disponíveis na agenda do SOC. Segunda: o que aconteceu com os agendados, mais os encaixes. Dia sem a primeira barra não teve consulta de vagas.
+                    </p>
                 </CardHeader>
                 <CardContent className="p-3">
                     {ind.porDia.length === 0 ? (
@@ -162,16 +206,17 @@ export function AgendamentosDashboard({
                     ) : (
                         <div className="h-72">
                             <ResponsiveContainer>
-                                <BarChart data={ind.porDia.map((d) => ({ ...d, dia: d.data.slice(8, 10) + "/" + d.data.slice(5, 7) }))}>
+                                <BarChart barGap={2} data={ind.porDia.map((d) => ({ ...d, dia: d.data.slice(8, 10) + "/" + d.data.slice(5, 7) }))}>
                                     <CartesianGrid strokeDasharray="3 3" vertical={false} strokeOpacity={0.3} />
                                     <XAxis dataKey="dia" fontSize={11} />
                                     <YAxis allowDecimals={false} fontSize={11} />
                                     <Tooltip cursor={{ fillOpacity: 0.08 }} />
-                                    <Legend wrapperStyle={{ fontSize: 11 }} />
+                                    <Legend wrapperStyle={{ fontSize: 11 }} itemSorter={null} />
+                                    <Bar dataKey="capacidade" name="Horários disponíveis" stackId="agenda" fill={COR.agendados} radius={[4, 4, 0, 0]} isAnimationActive={false} />
                                     <Bar dataKey="compareceram" name="Compareceram" stackId="ag" fill={COR.compareceram} isAnimationActive={false} />
                                     <Bar dataKey="faltas" name="Faltas" stackId="ag" fill={COR.faltas} isAnimationActive={false} />
-                                    <Bar dataKey="pendentes" name="Pendentes" stackId="ag" fill={COR.pendentes} radius={[4, 4, 0, 0]} isAnimationActive={false} />
-                                    <Bar dataKey="encaixes" name="Encaixes" fill={COR.encaixes} radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                                    <Bar dataKey="pendentes" name="Pendentes" stackId="ag" fill={COR.pendentes} isAnimationActive={false} />
+                                    <Bar dataKey="encaixes" name="Encaixe" stackId="ag" fill={COR.encaixes} radius={[4, 4, 0, 0]} isAnimationActive={false} />
                                 </BarChart>
                             </ResponsiveContainer>
                         </div>
@@ -193,18 +238,18 @@ export function AgendamentosDashboard({
 
 function Indicador({ titulo, valor, cor, detalhe, barra }: { titulo: string; valor: string; cor?: string; detalhe?: string; barra?: number | null }) {
     return (
-        <Card className="overflow-hidden dark:border-gray-800 dark:bg-gray-900" style={cor ? { borderTop: `3px solid ${cor}` } : undefined}>
-            <CardContent className="p-4 text-center">
-                <p className="text-[10px] font-black uppercase tracking-widest text-gray-500">{titulo}</p>
-                <p className="text-2xl font-black tabular-nums text-gray-900 dark:text-white" style={cor ? { color: cor } : undefined}>
+        <Card className="justify-center overflow-hidden py-4 ring-slate-400 dark:bg-gray-900 dark:ring-gray-600" style={cor ? { borderTop: `3px solid ${cor}` } : undefined}>
+            <CardContent className="px-3 text-center">
+                <p className="text-[10px] font-black uppercase tracking-wide text-gray-500">{titulo}</p>
+                <p className="mt-1 text-2xl font-black tabular-nums text-gray-900 dark:text-white" style={cor ? { color: cor } : undefined}>
                     {valor}
                 </p>
                 {barra !== undefined && (
-                    <div className="mx-auto mt-2 h-1.5 w-full max-w-40 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
+                    <div className="mx-auto mt-1.5 h-1.5 w-full max-w-36 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
                         <div className="h-full rounded-full" style={{ width: `${Math.min(100, (barra ?? 0) * 100)}%`, backgroundColor: cor }} />
                     </div>
                 )}
-                {detalhe && <p className="mt-1.5 text-[10px] text-gray-500">{detalhe}</p>}
+                {detalhe && <p className="mt-2 text-[11px] leading-tight text-gray-500">{detalhe}</p>}
             </CardContent>
         </Card>
     )
@@ -229,7 +274,7 @@ function CorpoMedico({ faixas }: { faixas: LinhaFaixa[] }) {
     }))
 
     return (
-        <Card className="dark:border-gray-800 dark:bg-gray-900">
+        <Card className="ring-slate-400 dark:bg-gray-900 dark:ring-gray-600">
             <CardHeader className="space-y-2 border-b p-3 dark:border-gray-800">
                 <CardTitle className="text-sm font-black uppercase text-gray-600 dark:text-gray-100">Aderência ao corpo médico por faixa de horário</CardTitle>
                 <div className="flex gap-2 rounded-lg bg-slate-50 p-2 text-[11px] text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">
@@ -394,7 +439,7 @@ function TabelaRecorte({ titulo, coluna, linhas, busca = false }: { titulo: stri
     )
 
     return (
-        <Card className="overflow-hidden dark:border-gray-800 dark:bg-gray-900">
+        <Card className="overflow-hidden ring-slate-400 dark:bg-gray-900 dark:ring-gray-600">
             <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 border-b p-3 dark:border-gray-800">
                 <CardTitle className="text-sm font-black uppercase text-gray-600 dark:text-gray-100">
                     {titulo} <span className="text-[11px] font-bold text-gray-400">({filtradas.length})</span>

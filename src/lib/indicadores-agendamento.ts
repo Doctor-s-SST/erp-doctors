@@ -3,9 +3,11 @@
  * Compara os agendamentos do SOC (tabela `agendamentos`) com os atendimentos
  * do período: comparecimento, não comparecimento, encaixe, agendado no dia,
  * pontualidade, cancelados e agendados por faixa de horário × corpo médico.
+ * Capacidade e adesão à agenda: horários livres do SOC (lib/agenda-vagas.ts).
  * Tudo no fuso de São Paulo. Filtro de turno (manhã/tarde) em lib/turno.ts.
  */
 
+import { carregarVagas, livresNoTurno, type VagasDia } from "@/lib/agenda-vagas"
 import { supabase } from "@/lib/supabase"
 import { hojeSaoPaulo, minutosAgoraSaoPaulo, minutosDoHorario, rotuloTipoCompromisso } from "@/lib/agendamentos"
 import { HORA_CORTE_TURNO, horaSaoPaulo, horarioNoTurno, instanteNoTurno, type Turno } from "@/lib/turno"
@@ -44,9 +46,10 @@ export interface DadosIndicadoresAgendamento {
     agendamentos: LinhaAgendamento[]
     atendimentos: LinhaAtendimento[]
     exames: LinhaExameIniciado[]
+    vagas: VagasDia[]
 }
 
-async function paginar<T>(consulta: (de: number, ate: number) => PromiseLike<{ data: T[] | null; error: unknown }>): Promise<T[]> {
+export async function paginar<T>(consulta: (de: number, ate: number) => PromiseLike<{ data: T[] | null; error: unknown }>): Promise<T[]> {
     const linhas: T[] = []
     for (let pagina = 0; ; pagina++) {
         const { data, error } = await consulta(pagina * TAMANHO_PAGINA, (pagina + 1) * TAMANHO_PAGINA - 1)
@@ -58,7 +61,7 @@ async function paginar<T>(consulta: (de: number, ate: number) => PromiseLike<{ d
 }
 
 /** Início do dia seguinte (yyyy-mm-dd). */
-function diaSeguinte(data: string): string {
+export function diaSeguinte(data: string): string {
     const d = new Date(`${data}T12:00:00Z`)
     d.setUTCDate(d.getUTCDate() + 1)
     return d.toISOString().slice(0, 10)
@@ -70,7 +73,7 @@ export async function carregarIndicadoresAgendamento(unidadeId: string, inicio: 
     const inicioTs = `${inicio}T00:00:00-03:00`
     const fimTs = `${diaSeguinte(fim)}T00:00:00-03:00`
 
-    const [agendamentos, atendimentos, exames] = await Promise.all([
+    const [agendamentos, atendimentos, exames, vagas] = await Promise.all([
         paginar<LinhaAgendamento>((de, ate) => supabase
             .from("agendamentos")
             .select("data, horario, codigo_empresa, nome_empresa, tipo_compromisso, atendimento_id, removido_soc_em, primeira_sincronizacao_em")
@@ -95,16 +98,17 @@ export async function carregarIndicadoresAgendamento(unidadeId: string, inicio: 
             .lt("iniciado_em", fimTs)
             .order("id")
             .range(de, ate)),
+        carregarVagas(unidadeId, inicio, fim),
     ])
 
-    return { agendamentos, atendimentos, exames }
+    return { agendamentos, atendimentos, exames, vagas }
 }
 
 // ---------------------------------------------------------------- cálculo
 
 const FORMATO_DATA = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" })
 
-function dataSaoPaulo(iso: string): string {
+export function dataSaoPaulo(iso: string): string {
     return FORMATO_DATA.format(new Date(iso))
 }
 
@@ -128,6 +132,10 @@ export interface LinhaDia extends ContagemComparecimento {
     cancelados: number
     encaixes: number
     atendimentos: number
+    /** Agendados que continuam na agenda do SOC (ocupam vaga). */
+    ocupadas: number
+    /** Vagas oferecidas: livres + ocupadas (null = dia sem consulta de vagas). */
+    capacidade: number | null
 }
 
 export interface LinhaFaixa {
@@ -153,7 +161,9 @@ export interface IndicadoresAgendamento extends ContagemComparecimento {
     atendimentos: number
     encaixes: number
     taxaEncaixe: number | null
-    pontualidade: { adiantados: number; noHorario: number; atrasados: number; atrasoMedio: number | null }
+    pontualidade: { adiantados: number; noHorario: number; atrasados: number }
+    /** Só dos dias com consulta de vagas no SOC; capacidade null se não houver nenhum. */
+    agenda: { capacidade: number | null; livres: number; ocupadas: number; adesao: number | null; dias: number; diasSemVagas: number }
     porDia: LinhaDia[]
     porFaixa: LinhaFaixa[]
     porEmpresa: LinhaRecorte[]
@@ -193,15 +203,13 @@ export function calcularIndicadoresAgendamento(
     let agendadosNoDia = 0
     let atrasadosHoje = 0
     const minutosAgora = minutosAgoraSaoPaulo(agora)
-    const pontualidade = { adiantados: 0, noHorario: 0, atrasados: 0, atrasoMedio: null as number | null }
-    let somaAtraso = 0
-    let qtdAtraso = 0
+    const pontualidade = { adiantados: 0, noHorario: 0, atrasados: 0 }
 
     const dias = new Map<string, LinhaDia>()
     const dia = (data: string) => {
         let linha = dias.get(data)
         if (!linha) {
-            linha = { data, ...novaContagem(), cancelados: 0, encaixes: 0, atendimentos: 0 }
+            linha = { data, ...novaContagem(), cancelados: 0, encaixes: 0, atendimentos: 0, ocupadas: 0, capacidade: null }
             dias.set(data, linha)
         }
         return linha
@@ -249,6 +257,8 @@ export function calcularIndicadoresAgendamento(
             else c.pendentes++
         }
 
+        if (!a.removido_soc_em) dia(a.data).ocupadas++
+
         const minutosHorario = minutosDoHorario(a.horario)
         if (!veio && a.data === hoje && minutosHorario !== null && minutosHorario + TOLERANCIA_PONTUALIDADE_MIN < minutosAgora) atrasadosHoje++
 
@@ -266,13 +276,8 @@ export function calcularIndicadoresAgendamento(
             if (diferenca < -TOLERANCIA_PONTUALIDADE_MIN) pontualidade.adiantados++
             else if (diferenca > TOLERANCIA_PONTUALIDADE_MIN) pontualidade.atrasados++
             else pontualidade.noHorario++
-            if (diferenca > 0) {
-                somaAtraso += diferenca
-                qtdAtraso++
-            }
         }
     }
-    pontualidade.atrasoMedio = qtdAtraso ? Math.round(somaAtraso / qtdAtraso) : null
 
     let atendimentos = 0
     let encaixes = 0
@@ -288,6 +293,21 @@ export function calcularIndicadoresAgendamento(
         const hora = horaSaoPaulo(at.created_at)
         chegadasPorHora.set(hora, (chegadasPorHora.get(hora) ?? 0) + 1)
     }
+
+    // Capacidade: o SOC só informa as vagas livres; somam-se as ocupadas.
+    const agenda = { capacidade: null as number | null, livres: 0, ocupadas: 0, adesao: null as number | null, dias: 0, diasSemVagas: 0 }
+    for (const v of dados.vagas) {
+        const livres = livresNoTurno(v, turno)
+        const ocupadas = dias.get(v.data)?.ocupadas ?? 0
+        if (!livres && !ocupadas) continue // sem agenda no dia (ex.: domingo)
+        dia(v.data).capacidade = livres + ocupadas
+        agenda.capacidade = (agenda.capacidade ?? 0) + livres + ocupadas
+        agenda.livres += livres
+        agenda.ocupadas += ocupadas
+        agenda.dias++
+    }
+    agenda.adesao = agenda.capacidade ? agenda.ocupadas / agenda.capacidade : null
+    agenda.diasSemVagas = [...dias.values()].filter((d) => d.agendados > 0 && d.capacidade === null).length
 
     // Profissionais que realmente atenderam: distintos por dia e hora.
     const atendendoPorDiaHora = new Map<string, Set<string>>()
@@ -349,6 +369,7 @@ export function calcularIndicadoresAgendamento(
         encaixes,
         taxaEncaixe: taxa(encaixes, atendimentos),
         pontualidade,
+        agenda,
         porDia: [...dias.values()].sort((a, b) => a.data.localeCompare(b.data)),
         porFaixa,
         porEmpresa: finalizarRecorte(empresas),

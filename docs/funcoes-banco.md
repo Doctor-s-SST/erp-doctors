@@ -75,6 +75,7 @@ O painel de grupos do card da especialidade (em qualquer visão) não usa funç�
 | `vincular_agendamento_atendimento(atendimento)` | Liga o atendimento ao agendamento do mesmo dia e unidade: mesmo sequencial, senão CPF, senão empresa + funcionário. Chamada pelo trigger `tr_vincular_agendamento_atendimento` (`atendimentos`, ao inserir ou mudar `paciente_id`/`ficha_sequencial`); falha não impede gravar a ficha |
 | `vincular_agendamentos_pendentes(unidade, inicio, fim)` | Liga os atendimentos do período ainda sem agendamento; chamada a cada sincronização (resultado ganha `vinculados`) |
 | `sincronizar_agendamentos(unidade, inicio, fim, itens)` | Chamada pelo trigger acima (ou pelo service_role). Grava os agendados do período em `agendamentos` (upsert por unidade, data, empresa e funcionário), sem apagar horário, código e sequencial já conhecidos; marca `removido_soc_em` em quem não veio mais e ainda não tem atendimento. Devolve `{ gravados, removidos }`. Ver [agendamentos.md](agendamentos.md) |
+| `sincronizar_vagas_agenda(unidade, inicio, fim, vagas)` | Chamada pelo trigger acima (ou pelo service_role) quando o n8n envia `vagas`. Grava as vagas livres por dia em `agenda_vagas`: regrava de hoje em diante e só completa os dias passados que faltam. Devolve os dias gravados |
 
 ## Funções usadas pelo aplicativo Java e pelo distribuidor SSE
 

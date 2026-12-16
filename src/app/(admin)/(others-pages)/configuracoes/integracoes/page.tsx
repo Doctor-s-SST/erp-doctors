@@ -12,195 +12,18 @@
 
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { CheckCircle2, KeyRound, Loader2, Pencil, Plug, Plus, RefreshCw, RotateCcw, Save, Trash2, X, XCircle } from "lucide-react";
+import { Loader2, Plug, Plus, Save } from "lucide-react";
 
 import { supabase } from "@/lib/supabase";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Switch } from "@/components/ui/switch";
 import { mensagemErroConfiguracao } from "../utils";
-
-/** Exporta Dados usados pelo sistema (identificador fixo). */
-const EXPORTA_DADOS_PADRAO = [
-    {
-        identificador: "agendados_agenda",
-        nome: "Listagem de funcionários com atendimento em uma agenda",
-        uso: "Lista de agendados do dia.",
-    },
-    {
-        identificador: "agendamentos_funcionario",
-        nome: "Agendamentos Futuros do Funcionário",
-        uso: "Horário e código de cada agendamento.",
-    },
-    {
-        identificador: "pedido_exame",
-        nome: "Pedido de Exame",
-        uso: "Sequencial da ficha e busca por CPF.",
-    },
-    {
-        identificador: "cadastro_funcionario_cpf",
-        nome: "Cadastro de funcionário por CPF (Busca avançada)",
-        uso: "Totem: confirma no SOC quem chega sem agendamento.",
-    },
-    {
-        identificador: "exames_funcionario",
-        nome: "Exames do Funcionário",
-        uso: "Totem: exames da ficha criada no SOC, pelo tipo de exame (exceto periódico).",
-    },
-    {
-        identificador: "convocacao_exames",
-        nome: "Convocação de Exames",
-        uso: "Totem: exames pendentes até o fim do mês da antecedência.",
-    },
-    {
-        identificador: "riscos_funcionario",
-        nome: "Riscos do Funcionário",
-        uso: "Totem: riscos do funcionário para saber se exige o formulário psicossocial.",
-    },
-];
-
-const PADRAO_POR_IDENTIFICADOR = new Map(EXPORTA_DADOS_PADRAO.map((e) => [e.identificador, e]));
-
-/** Outros web services do SOC: só a URL do WSDL (gravada em integracao_soc.ws_urls). */
-const OUTROS_WEBSERVICES = [
-    {
-        identificador: "socged",
-        nome: "SOCGED",
-        descricao: "Consulta, envio e alteração de documentos no GED.",
-        placeholder: "endereço do WSDL do SOCGED",
-    },
-    {
-        identificador: "download_arquivos",
-        nome: "Download de Arquivos",
-        descricao: "Download dos arquivos do GED.",
-        placeholder: "endereço do WSDL do Download de Arquivos",
-    },
-    {
-        identificador: "resultado_exames",
-        nome: "Resultado de Exames",
-        descricao: "Totem: cria a ficha (incluirPedidoExame) do agendado sem ficha do dia.",
-        placeholder: "endereço do WSDL do Resultado de Exames",
-    },
-    {
-        identificador: "aso",
-        nome: "ASO",
-        descricao: "Totem: marca \"Imprime os exames não pertencentes a esta ficha?\" no ASO da ficha criada (incluiDadosAso).",
-        placeholder: "endereço do WSDL do ASO",
-    },
-];
-
-// ---------------------------------------------------------------- segredo
-
-/** Estado de um campo secreto na tela. */
-interface Segredo {
-    /** Já existe valor salvo no banco. */
-    salvo: boolean;
-    /** Últimos 4 caracteres do valor salvo. */
-    final: string | null;
-    /** Valor novo digitado (só enviado quando editando). */
-    novo: string;
-    editando: boolean;
-    remover: boolean;
-}
-
-function segredoDoBanco(definido: boolean, final: string | null): Segredo {
-    return { salvo: definido, final, novo: "", editando: !definido, remover: false };
-}
-
-/** O que mandar ao salvar: valor novo, pedido de remoção ou nada (mantém). */
-function envioDoSegredo(s: Segredo): { valor: string | null; limpar: boolean } {
-    if (s.remover) return { valor: null, limpar: true };
-    if (s.editando && s.novo.trim()) return { valor: s.novo.trim(), limpar: false };
-    return { valor: null, limpar: false };
-}
-
-/**
- * Campo de senha/chave: salvo aparece como "•••• 1a2b" com Alterar e Remover;
- * ao alterar, abre o campo vazio (Cancelar volta ao salvo).
- */
-function CampoSegredo({
-    valor,
-    onChange,
-    placeholder,
-    altura = "h-11",
-}: {
-    valor: Segredo;
-    onChange: (s: Segredo) => void;
-    placeholder: string;
-    altura?: string;
-}) {
-    if (valor.salvo && valor.remover) {
-        return (
-            <div className={`flex ${altura} items-center justify-between gap-2 rounded-md border border-dashed border-red-300 bg-red-50 px-3 text-xs text-red-700 dark:border-red-500/40 dark:bg-red-500/10 dark:text-red-300`}>
-                <span>Será removida ao salvar</span>
-                <button
-                    type="button"
-                    onClick={() => onChange({ ...valor, remover: false })}
-                    className="flex items-center gap-1 font-bold hover:underline"
-                >
-                    <RotateCcw className="h-3 w-3" /> Desfazer
-                </button>
-            </div>
-        );
-    }
-
-    if (valor.salvo && !valor.editando) {
-        return (
-            <div className={`flex ${altura} items-center justify-between gap-2 rounded-md border border-gray-200 bg-gray-50 px-3 dark:border-gray-700 dark:bg-gray-800/60`}>
-                <span className="flex min-w-0 items-center gap-2">
-                    <KeyRound className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
-                    <span className="font-mono text-sm tracking-widest text-slate-700 dark:text-slate-200">••••{valor.final ?? ""}</span>
-                    <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[9px] font-bold uppercase text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300">
-                        Salva
-                    </span>
-                </span>
-                <span className="flex shrink-0 items-center gap-1">
-                    <button
-                        type="button"
-                        onClick={() => onChange({ ...valor, editando: true, novo: "" })}
-                        title="Alterar"
-                        className="flex items-center gap-1 rounded px-1.5 py-1 text-[10px] font-bold uppercase text-slate-600 hover:bg-gray-200 dark:text-slate-300 dark:hover:bg-gray-700"
-                    >
-                        <Pencil className="h-3 w-3" /> Alterar
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => onChange({ ...valor, remover: true })}
-                        title="Remover"
-                        className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-500/10"
-                    >
-                        <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                </span>
-            </div>
-        );
-    }
-
-    return (
-        <div className="flex items-center gap-1">
-            <Input
-                type="password"
-                autoComplete="new-password"
-                value={valor.novo}
-                autoFocus={valor.salvo}
-                onChange={(e) => onChange({ ...valor, novo: e.target.value })}
-                placeholder={valor.salvo ? "nova chave" : placeholder}
-                className={altura}
-            />
-            {valor.salvo && (
-                <button
-                    type="button"
-                    onClick={() => onChange({ ...valor, editando: false, novo: "" })}
-                    title="Cancelar e manter a salva"
-                    className="rounded p-2 text-slate-400 hover:bg-gray-100 hover:text-slate-700 dark:hover:bg-gray-800"
-                >
-                    <X className="h-4 w-4" />
-                </button>
-            )}
-        </div>
-    );
-}
+import { CampoSegredo, envioDoSegredo, segredoDoBanco, segredoPreenchido, type Segredo } from "./CampoSegredo";
+import { EXPORTA_DADOS_PADRAO, MODULOS, OUTROS_WEBSERVICES, PADRAO_POR_IDENTIFICADOR, type Preenchimento } from "./catalogo";
+import { LinhaExportaDadosForm, linhaVazia, ROTULO, type LinhaExportaDados } from "./LinhaExportaDados";
+import { formatarDataHora, Sincronizacoes, type Sincronizacao } from "./Sincronizacoes";
+import { SituacaoModulos } from "./SituacaoModulos";
 
 // ---------------------------------------------------------------- tipos
 
@@ -229,45 +52,6 @@ interface ExportaDadosSalvo {
     observacao: string | null;
 }
 
-interface LinhaExportaDados {
-    chaveLinha: string;
-    identificador: string;
-    nome: string;
-    codigo: string;
-    chave: Segredo;
-    ativo: boolean;
-    observacao: string;
-    salvo: boolean;
-}
-
-interface Sincronizacao {
-    id: string;
-    created_at: string;
-    situacao: string | null;
-    quantidade: number | null;
-    resultado: { gravados?: number; removidos?: number } | null;
-    erros: unknown[] | null;
-    erro: string | null;
-}
-
-function linhaVazia(identificador = ""): LinhaExportaDados {
-    return {
-        chaveLinha: `${identificador || "novo"}-${Math.random().toString(36).slice(2)}`,
-        identificador,
-        nome: "",
-        codigo: "",
-        chave: segredoDoBanco(false, null),
-        ativo: true,
-        observacao: "",
-        salvo: false,
-    };
-}
-
-function formatarDataHora(iso: string) {
-    return new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
-}
-
-const ROTULO = "text-[10px] font-black uppercase text-slate-500";
 const DICA = "mt-1 text-[10px] text-slate-400";
 
 // ---------------------------------------------------------------- página
@@ -428,6 +212,30 @@ export default function IntegracoesPage() {
         }
     }
 
+    const preenchimento: Preenchimento = {
+        campos: {
+            empresaPrincipal: !!empresaPrincipal.trim(),
+            codigoResponsavel: !!codigoResponsavel.trim(),
+            codigoUsuario: !!codigoUsuario.trim(),
+            wsUsername: !!wsUsername.trim(),
+            wsSenha: segredoPreenchido(wsSenha),
+            wsUrl: !!wsUrl.trim(),
+            codigoAgenda: !!codigoAgenda.trim(),
+        },
+        exportaDados: new Set(linhas.filter((l) => l.ativo && l.codigo.trim() && segredoPreenchido(l.chave)).map((l) => l.identificador)),
+        webServices: new Set(OUTROS_WEBSERVICES.map((w) => w.identificador).filter((id) => wsUrls[id]?.trim())),
+    };
+
+    const grupos = [
+        ...MODULOS.map((m) => ({
+            id: m.id as string,
+            nome: m.nome,
+            descricao: m.descricao,
+            linhas: linhas.filter((l) => PADRAO_POR_IDENTIFICADOR.get(l.identificador)?.modulos[0] === m.id),
+        })),
+        { id: "outros", nome: "Outros", descricao: "Cadastrados por esta unidade; nenhum módulo do sistema usa.", linhas: linhas.filter((l) => !PADRAO_POR_IDENTIFICADOR.has(l.identificador)) },
+    ];
+
     if (loading) {
         return (
             <div className="flex items-center justify-center h-[60vh]">
@@ -459,6 +267,8 @@ export default function IntegracoesPage() {
                         Salvar
                     </Button>
                 </div>
+
+                <SituacaoModulos preenchimento={preenchimento} />
 
                 {/* WEB SERVICE */}
                 <Card className="border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 shadow-sm">
@@ -543,76 +353,22 @@ export default function IntegracoesPage() {
                             <p className={DICA}>Endereço usado em todas as chamadas de Exporta Dados abaixo.</p>
                         </div>
 
-                        <div className="space-y-3">
-                            {linhas.map((l) => {
-                                const padrao = PADRAO_POR_IDENTIFICADOR.get(l.identificador);
-                                return (
-                                    <div key={l.chaveLinha} className="rounded-xl border border-gray-200 p-3 dark:border-gray-700">
-                                        {padrao ? (
-                                            <div className="mb-3 flex flex-wrap items-center gap-2">
-                                                <span className="text-sm font-bold text-slate-800 dark:text-slate-100">{padrao.nome}</span>
-                                                <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-500 dark:bg-slate-800">{padrao.identificador}</span>
-                                                <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold uppercase text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300">
-                                                    Usado pelo sistema
-                                                </span>
-                                                <span className="text-[10px] text-slate-500">{padrao.uso}</span>
-                                            </div>
-                                        ) : (
-                                            <div className="mb-3 grid grid-cols-1 gap-3 md:grid-cols-2">
-                                                <div>
-                                                    <label className={ROTULO}>Nome</label>
-                                                    <Input value={l.nome} onChange={(e) => alterarLinha(l.chaveLinha, { nome: e.target.value })} placeholder="nome do Exporta Dados" className="h-10" />
-                                                </div>
-                                                <div>
-                                                    <label className={ROTULO}>Identificador</label>
-                                                    <Input
-                                                        value={l.identificador}
-                                                        disabled={l.salvo}
-                                                        onChange={(e) => alterarLinha(l.chaveLinha, { identificador: e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, "_") })}
-                                                        placeholder="letras minúsculas, números e _"
-                                                        className="h-10 font-mono text-xs"
-                                                    />
-                                                </div>
-                                            </div>
-                                        )}
-
-                                        <div className="grid grid-cols-1 gap-3 md:grid-cols-[0.8fr_1.4fr_auto]">
-                                            <div>
-                                                <label className={ROTULO}>Código</label>
-                                                <Input value={l.codigo} onChange={(e) => alterarLinha(l.chaveLinha, { codigo: e.target.value })} placeholder="código do Exporta Dados" className="h-10" />
-                                            </div>
-                                            <div>
-                                                <label className={ROTULO}>Chave</label>
-                                                <CampoSegredo
-                                                    valor={l.chave}
-                                                    onChange={(chave) => alterarLinha(l.chaveLinha, { chave })}
-                                                    placeholder="chave do Exporta Dados"
-                                                    altura="h-10"
-                                                />
-                                            </div>
-                                            <div className="flex items-end gap-3 pb-1">
-                                                <label className="flex items-center gap-2 text-[10px] font-bold uppercase text-slate-500">
-                                                    <Switch checked={l.ativo} onCheckedChange={(v) => alterarLinha(l.chaveLinha, { ativo: v })} />
-                                                    Ativo
-                                                </label>
-                                                {!padrao && (
-                                                    <Button
-                                                        type="button"
-                                                        variant="ghost"
-                                                        size="icon"
-                                                        onClick={() => removerLinha(l)}
-                                                        aria-label="Excluir Exporta Dados"
-                                                        className="h-8 w-8 text-slate-400 hover:text-red-600"
-                                                    >
-                                                        <Trash2 className="w-4 h-4" />
-                                                    </Button>
-                                                )}
-                                            </div>
-                                        </div>
-                                    </div>
-                                );
-                            })}
-                        </div>
+                        {grupos.map((g) => g.linhas.length > 0 && (
+                            <section key={g.id} className="space-y-3">
+                                <div className="border-b border-gray-200 pb-1 dark:border-gray-700">
+                                    <h3 className="text-xs font-black uppercase text-slate-700 dark:text-slate-200">{g.nome}</h3>
+                                    <p className="text-[11px] text-slate-500">{g.descricao}</p>
+                                </div>
+                                {g.linhas.map((l) => (
+                                    <LinhaExportaDadosForm
+                                        key={l.chaveLinha}
+                                        linha={l}
+                                        onAlterar={(alteracao) => alterarLinha(l.chaveLinha, alteracao)}
+                                        onRemover={() => removerLinha(l)}
+                                    />
+                                ))}
+                            </section>
+                        ))}
                     </CardContent>
                 </Card>
 
@@ -640,47 +396,7 @@ export default function IntegracoesPage() {
                     ))}
                 </div>
 
-                {/* SINCRONIZAÇÕES */}
-                <Card className="border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 shadow-sm">
-                    <CardContent className="space-y-3 p-4 sm:p-6">
-                        <div className="flex items-center justify-between">
-                            <div>
-                                <h2 className="text-[11px] font-black uppercase tracking-widest text-slate-500">Sincronização de agendamentos</h2>
-                                <p className="text-[11px] text-slate-500">Últimas execuções (7h, 12h e 17h, de segunda a sábado).</p>
-                            </div>
-                            <Button variant="ghost" size="icon" onClick={() => void carregar()} aria-label="Atualizar" className="h-8 w-8">
-                                <RefreshCw className="w-4 h-4" />
-                            </Button>
-                        </div>
-
-                        {sincronizacoes === null ? (
-                            <p className="text-xs text-slate-400">Disponível depois da migração dos agendamentos.</p>
-                        ) : sincronizacoes.length === 0 ? (
-                            <p className="text-xs text-slate-400">Nenhuma execução ainda.</p>
-                        ) : (
-                            <ul className="divide-y divide-gray-100 text-xs dark:divide-gray-800">
-                                {sincronizacoes.map((s) => {
-                                    const ok = s.situacao === "ok";
-                                    const qtdErros = Array.isArray(s.erros) ? s.erros.length : 0;
-                                    return (
-                                        <li key={s.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
-                                            {ok ? <CheckCircle2 className="w-4 h-4 text-emerald-500" /> : <XCircle className="w-4 h-4 text-red-500" />}
-                                            <span className="font-bold">{formatarDataHora(s.created_at)}</span>
-                                            <span className="text-slate-500">
-                                                {ok
-                                                    ? `${s.quantidade ?? 0} agendado(s) · ${s.resultado?.gravados ?? 0} gravado(s) · ${s.resultado?.removidos ?? 0} removido(s) do SOC`
-                                                    : s.situacao === "falha_consulta"
-                                                        ? "Falha ao consultar o SOC; nada gravado"
-                                                        : `Erro ao gravar: ${s.erro ?? ""}`}
-                                            </span>
-                                            {qtdErros > 0 && <span className="text-amber-600">{qtdErros} aviso(s) na consulta</span>}
-                                        </li>
-                                    );
-                                })}
-                            </ul>
-                        )}
-                    </CardContent>
-                </Card>
+                <Sincronizacoes sincronizacoes={sincronizacoes} onAtualizar={() => void carregar()} />
             </div>
         </div>
     );

@@ -41,6 +41,7 @@ npx tsc --noEmit # validação TypeScript
 - [Mapa de páginas](docs/paginas.md)
 - [APIs](docs/api.md)
 - [Banco de dados](docs/banco-de-dados.md)
+- [Integrações com o SOC](docs/integracoes.md): Exporta Dados, web services e situação de cada fluxo
 - [Funções e triggers do banco](docs/funcoes-banco.md) e [esquema versionado](docs/sql/schema_public.sql)
 - [Módulo de filas](docs/filas.md)
 - [Distribuidor SSE](docs/distribuidor-sse.md) (tempo real) e [código do serviço](services/distribuidor-sse)

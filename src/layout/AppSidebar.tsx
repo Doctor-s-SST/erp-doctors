@@ -62,6 +62,7 @@ const navItems: NavItem[] = [
     roles: ["admin", "painel", "recepcao", "operador", "especialista"],
     subItems: [
       { name: "Atendimento", path: "/sistema-filas/relatorios/geral", roles: ["admin", "painel", "recepcao", "operador", "especialista"] },
+      { name: "Agendamentos", path: "/sistema-filas/relatorios/agendamentos", roles: ["admin", "painel", "recepcao", "operador", "especialista"] },
       // { name: "ASO", path: "/sistema-filas/relatorios/aso", roles: ["admin", "painel", "recepcao", "operador"] },
       { name: "Pendências de Exames", path: "/sistema-filas/relatorios/exames-pendentes", roles: ["admin", "painel", "recepcao", "operador", "especialista"] },
     ],

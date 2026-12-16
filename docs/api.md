@@ -14,7 +14,7 @@ As rotas chamam o n8n com o cabeçalho `x-api-key` (`N8N_API_KEY`). No n8n, o bl
 
 | Método e rota | Entrada | Resultado | Workflow n8n |
 |---|---|---|---|
-| `POST /api/importar-ficha-sequencial` | JSON `{ sequencial }` | dados da ficha (`dados_gerais`, `exames`) | `extracao_aso_sequencial` |
+| `POST /api/importar-ficha-sequencial` | JSON `{ sequencial }`; a unidade vem do perfil e vai ao fluxo em `unidade_id` | dados da ficha (`dados_gerais`, `riscos`, `exames`) | `importar_ficha_soc` ([integracoes.md](integracoes.md#trocar-o-fluxo)); antes, `extracao_aso_sequencial` |
 | `POST /api/importar-ficha` | form data `file` (PDF) | dados da ficha (`funcionario`, `empresa`, `exames`) | `extracao_aso_pdf` |
 | `POST /api/relatorio` | form data `dataInicio`, `dataFim` | `jobId` | `relatorio_atendimento_geral_erp` |
 | `POST /api/relatorio-exames` | form data `dataInicio`, `dataFim` | resultado direto (sem job) | `relatorio_exames_pendentes` |
@@ -25,7 +25,7 @@ As rotas chamam o n8n com o cabeçalho `x-api-key` (`N8N_API_KEY`). No n8n, o bl
 | `POST /api/enviar-asos-concluidos` | `{ selecionados, jobId }` | job concluído (200) ou em processamento (202) | `altera_socged_asos` |
 | `POST /api/download-documento-ged` | `{ codigoGed, codigoEmpresa, codigoFuncionario }` | arquivo PDF | `download_ged` |
 | `POST /api/gerar-declaracao` | `{ item, unidade }` | arquivo PDF | geração local (Puppeteer) |
-| `POST /api/totem` | `{ acao: "consultar" \| "confirmar", cpf, preferencial }`; perfis admin e totem | situação do CPF e primeiro nome; ao confirmar, salas ou motivo (ver [totem.md](totem.md)) | `extracao_aso_sequencial` e `totem_soc` (ao confirmar) |
+| `POST /api/totem` | `{ acao: "consultar" \| "confirmar", cpf, preferencial }`; perfis admin e totem | situação do CPF e primeiro nome; ao confirmar, salas ou motivo (ver [totem.md](totem.md)) | `importar_ficha_soc` e `totem_soc` (ao confirmar) |
 
 Nas rotas de relatório e indicadores, a unidade é anexada pelo servidor a partir da sessão.
 
@@ -73,9 +73,10 @@ O script SQL de criação de `pacientes_assinatura_logs` não está versionado n
 - `401`: sem sessão;
 - `403`: perfil inativo, sem unidade ou sem permissão para voltar o status do ASO;
 - `409`: o ASO já foi enviado ou já voltou para Assinar;
+- `422`: na importação por sequencial com o fluxo `importar_ficha_soc`, configuração do SOC incompleta; `error` diz o que falta;
 - `502`: o n8n falhou ou não devolveu JSON válido;
 - `500`: erro interno.
 
 ## Nova API
 
-Valide a entrada, autentique antes de processar, imponha a unidade, mantenha segredos no servidor e limite logs sensíveis. Depois atualize esta tabela, o Swagger e o documento técnico (ver [atualizacao-documentacao.md](atualizacao-documentacao.md)).
+Chame o n8n por `src/lib/n8n.ts`: `chamarN8n` (chave e formato do corpo), `repassarN8n` (resposta e recusa) e `consultarPeriodoN8n` (relatórios e indicadores com período). Valide a entrada, autentique antes de processar, imponha a unidade, mantenha segredos no servidor e limite logs sensíveis. Depois atualize esta tabela, o Swagger e o documento técnico (ver [atualizacao-documentacao.md](atualizacao-documentacao.md)).

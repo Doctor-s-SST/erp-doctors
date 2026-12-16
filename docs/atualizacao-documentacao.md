@@ -143,7 +143,7 @@ O documento é editado diretamente no Word.
 2. Crie uma subseção nova na seção 7, copiando uma existente (por exemplo, a 7.11) e mantendo a mesma estrutura:
    - título no estilo **Título 2**, numerado na sequência (7.15, 7.16...);
    - parágrafo de resumo;
-   - tabela Item/Descrição (nome no n8n, acionamento, rota, variável do webhook, tela, entrada, saída e link do workflow);
+   - tabela Item/Descrição (nome no n8n, acionamento, rota, variável do webhook, tela, entrada, saída e arquivo versionado em `docs/n8n/`, quando houver; não inclua o link, que mostra o endereço do n8n);
    - **Etapas do workflow** em lista numerada, citando os nodes em negrito;
    - **Print do workflow:** em **Inserir → Imagens**, com a legenda "Figura N – Workflow n8n – Nome" abaixo.
 3. **Seção 10.2:** quando houver números de execução, inclua o workflow na tabela.

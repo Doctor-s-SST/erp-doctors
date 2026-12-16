@@ -1,0 +1,399 @@
+{
+  "name": "importar_ficha_soc",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Importar ficha pelo sequencial (lê Configurações > Integrações)\n\nSubstitui o `extracao_aso_sequencial`, que tem empresa, códigos e chaves fixos. Mesmo contrato de resposta: `{ dados_gerais, riscos, exames }`.\n\n**Antes de ativar**\n1. Nos nodes **Integração SOC** e **Exporta Dados**: credencial do Supabase (service_role).\n2. No **Webhook**: credencial Header Auth `x-api-key` (a mesma do `totem_soc`).\n3. Em Configurações > Integrações, grupo **Recepção**: código e chave dos 4 Exporta Dados.\n\n**Trocar do antigo para este:** apontar `N8N_WEBHOOK_SEQUENCIAL_URL` para o caminho `importar-ficha-soc`. Para voltar, restaurar o valor anterior. O fluxo antigo continua publicado até este ser validado.\n\nUma consulta por vez: o SOC não aceita chamadas em paralelo. Sem configuração, responde 422 com o que falta.",
+        "height": 500,
+        "width": 660
+      },
+      "id": "d87dbee0-ddd1-5757-bd83-d31283ed4f2b",
+      "name": "Leia antes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -420
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "importar-ficha-soc",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "840ae5af-d773-51a1-9ace-a01d803ec39c",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        200
+      ],
+      "webhookId": "bb219e9e-3ba4-58ef-a08e-c3c9cd62ef40"
+    },
+    {
+      "parameters": {
+        "jsCode": "// { sequencial, unidade_id } enviados pelo servidor do sistema.\nconst corpo = $json.body ?? {};\nconst sequencial = String(corpo.sequencial ?? '').trim();\nconst unidade_id = String(corpo.unidade_id ?? '').trim();\nlet erro_entrada = null;\nif (!/^[0-9a-f-]{36}$/i.test(unidade_id)) erro_entrada = 'Unidade não informada';\nelse if (!/^\\d+$/.test(sequencial)) erro_entrada = 'Sequencial inválido';\n// Unidade inválida vira um id que não existe: as leituras voltam vazias.\nreturn [{ json: { sequencial, unidade_id: erro_entrada ? '00000000-0000-0000-0000-000000000000' : unidade_id, erro_entrada } }];"
+      },
+      "id": "b8cad69f-e21d-5103-8c27-298805a28058",
+      "name": "Valida pedido",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "integracao_soc",
+        "returnAll": true,
+        "filterType": "string",
+        "filterString": "=unidade_id=eq.{{ $('Valida pedido').first().json.unidade_id }}"
+      },
+      "id": "9a99bd7c-697e-50f0-8521-ee60267a3b4b",
+      "name": "Integração SOC",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        440,
+        200
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "integracao_soc_exporta_dados",
+        "returnAll": true,
+        "filterType": "string",
+        "filterString": "=unidade_id=eq.{{ $('Valida pedido').first().json.unidade_id }}&identificador=in.(exames_ficha,aso_ficha,aso_exames,empresa_por_codigo)"
+      },
+      "id": "e170746c-7096-5489-9fa1-4905fc553c62",
+      "name": "Exporta Dados",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        660,
+        200
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Decide a próxima consulta ao SOC, uma por vez (o SOC não aceita chamadas em\n// paralelo): exames_ficha -> aso_ficha -> aso_exames -> empresa_por_codigo.\n// \"estado\" guarda o que já foi lido; segredos vêm sempre dos nodes do Supabase.\nconst pedido = $('Valida pedido').first().json;\nconst config = $('Integração SOC').all().map((i) => i.json).find((c) => c && c.unidade_id === pedido.unidade_id) || {};\nconst eds = $('Exporta Dados').all().map((i) => i.json).filter((e) => e && e.unidade_id === pedido.unidade_id && e.ativo !== false);\nconst estado = $runIndex === 0 ? { lidas: {}, tentativas: 0, erro: pedido.erro_entrada, status: pedido.erro_entrada ? 422 : null } : $input.first().json.estado;\n\nconst NOMES = { exames_ficha: 'Exames da Ficha', aso_ficha: 'ASO da Ficha', aso_exames: 'ASO com Exames', empresa_por_codigo: 'Cadastro de Empresas (por código)' };\nconst fim = () => [{ json: { terminou: true, estado } }];\nconst parar = (erro) => { estado.erro = erro; estado.status = 422; return fim(); };\n\nif (estado.erro) return fim();\n\nif ($runIndex === 0) {\n    // Configuração incompleta: para antes de chamar o SOC, dizendo o que falta.\n    if (!config.empresa_principal) return parar('Empresa principal não informada em Integrações');\n    if (!config.ws_url) return parar('URL do web service Exporta Dados não informada em Integrações');\n    if (config.ws_security !== false && (!config.ws_username || !config.ws_senha)) return parar('Informe o username e a chave de acesso em Integrações');\n    for (const id of Object.keys(NOMES)) {\n        const ed = eds.find((e) => e.identificador === id);\n        if (!ed || !ed.codigo || !ed.chave) return parar(`Exporta Dados \"${NOMES[id]}\" sem código ou chave (ou inativo) em Integrações`);\n    }\n}\n\nconst ficha = estado.lidas.exames_ficha?.[0];\nconst empresa = String(ficha?.CODIGOEMPRESA ?? '').trim();\nconst funcionario = String(ficha?.CODIGOFUNCIONARIO ?? '').trim();\nconst aso = estado.lidas.aso_ficha?.[0];\nconst principal = String(config.empresa_principal ?? '').trim();\n\nlet consulta = null;\nif (!estado.lidas.exames_ficha) consulta = { id: 'exames_ficha', parametros: { empresa: principal, sequencialFicha: pedido.sequencial } };\nelse if (!ficha) { estado.erro = 'Ficha não encontrada no SOC'; estado.status = 404; return fim(); }\nelse if (!estado.lidas.aso_ficha) consulta = { id: 'aso_ficha', parametros: { empresa: principal, empresaTrabalho: empresa, listaSequencialFicha: pedido.sequencial } };\n// Ficha sem ASO (ex.: sem data de resultado): a resposta volta vazia, como sempre foi.\nelse if (!aso) return fim();\nelse if (!estado.lidas.aso_exames) consulta = { id: 'aso_exames', parametros: {\n    empresa, funcionarioInicio: '', funcionarioFim: '', pFuncionario: '1', funcionario,\n    dataInicio: aso.DATA_ASO, dataFim: aso.DATA_ASO, pDataIncAso: '3', tpExame: '1,2,3,4,5,6',\n} };\nelse if (!estado.lidas.empresa_por_codigo) consulta = { id: 'empresa_por_codigo', parametros: { empresa: principal, empresafiltro: empresa, subgrupo: '', socnet: '', mostrarinativas: '' } };\nelse return fim();\n\nconst ed = eds.find((e) => e.identificador === consulta.id);\nreturn [{ json: {\n    terminou: false,\n    estado,\n    consulta,\n    ed_codigo: String(ed.codigo).trim(),\n    ed_chave: String(ed.chave).trim(),\n    ws_url: String(config.ws_url).trim(),\n    ws_username: config.ws_username,\n    ws_senha: config.ws_senha,\n    ws_security: config.ws_security,\n} }];"
+      },
+      "id": "489ca353-8203-59dd-ba7c-0d343383b694",
+      "name": "Próxima consulta",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "cbe97106-1c47-5e19-9ac0-35072889e190",
+              "leftValue": "={{ $json.terminou === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "1c0f8167-9e06-575b-a404-aa81710f2f9e",
+      "name": "Terminou?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Mesmo contrato do extracao_aso_sequencial: { dados_gerais, riscos, exames }.\nconst { estado } = $input.first().json;\nif (estado.erro) return [{ json: { status: estado.status || 502, resposta: { erro: estado.erro } } }];\n\nconst ficha = estado.lidas.exames_ficha[0];\nconst aso = estado.lidas.aso_ficha?.[0];\nif (!aso) return [{ json: { status: 200, resposta: { dados_gerais: {}, riscos: [], exames: [] } } }];\n\nconst lista = (v) => { try { const x = typeof v === 'string' ? JSON.parse(v || '[]') : v; return Array.isArray(x) ? x : []; } catch { return []; } };\nconst hoje = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date());\nconst codigo_funcionario = ficha.CODIGOFUNCIONARIO;\nconst empresa = estado.lidas.empresa_por_codigo?.[0] || {};\nconst examesAso = estado.lidas.aso_exames || [];\nconst TIPOS = { 1: 'Admissional', 2: 'Periódico', 3: 'Retorno ao Trabalho', 4: 'Mudança de Função', 5: 'Demissional', 6: 'Monitoração Pontual' };\n\nconst dados_gerais = {\n    unidade: aso.ESTABELECIMENTO,\n    cpf: aso.CPF,\n    rg: aso.RG,\n    nome: aso.NOME,\n    data_nascimento: aso.DT_NASCIMENTO ? new Date(aso.DT_NASCIMENTO).toLocaleDateString('pt-BR', { timeZone: 'UTC' }) : null,\n    setor: aso.SETOR,\n    cargo: aso.CARGO,\n    sequencial_ficha: aso.NUMERO_GUIA,\n    data_aso: aso.DATA_ASO,\n    codigo_funcionario,\n    medico_coordenador: aso.CPF_MEDICO_COORDENADOR,\n    cnpj: String(empresa.cnpj ?? '').trim(),\n    razao_social: String(empresa.razaoSocial ?? '').trim(),\n};\nif (examesAso.length) dados_gerais.tipo_aso = TIPOS[String(examesAso[0].TPASO ?? '').trim()] || 'Não identificado';\n\n// Nome do exame vem do ASO com Exames; código, do ASO da Ficha. As duas listas são\n// unidas pela posição, como o Merge do fluxo antigo: o sistema usa nome, data e o\n// código da empresa do primeiro item.\nconst nomes = examesAso.map((e) => ({ nome_exame: String(e.DESCRICAOEXAME ?? '').replace(/\\.$/, '').trim(), data_exame: e.DTEXAME }));\nconst codigos = lista(aso.EXAMES_DA_FCO).filter((e) => e.data_exame === hoje)\n    .map((e) => ({ codigo_exame: e.codigo_exame_s5, data_exame: e.data_exame, codigo_empresa: ficha.CODIGOEMPRESA, codigo_funcionario }));\nconst exames = Array.from({ length: Math.max(nomes.length, codigos.length) }, (_, i) => ({ ...nomes[i], ...codigos[i] }));\n\nreturn [{ json: { status: 200, resposta: { dados_gerais, riscos: lista(aso.RISCOS_DA_FCO_ASO), exames } } }];"
+      },
+      "id": "bca52b38-019e-519d-8787-5ee4f7d713a8",
+      "name": "Monta resposta",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.resposta) }}",
+        "options": {
+          "responseCode": "={{ $json.status }}"
+        }
+      },
+      "id": "11299bf7-edeb-5a2c-a3e7-24a44f3cc0f2",
+      "name": "Responder",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1540,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Dados do WS-Security, gerados logo antes de cada chamada (o timestamp vale 1 minuto).\n// PasswordDigest = Base64(SHA1(nonce + created + chave de acesso)); o SHA1 é feito\n// no node Crypto a seguir, a partir do binário digestInput.\nreturn $input.all().map((item) => {\n    const j = item.json;\n\n    const nonceBytes = Buffer.from(Array.from({ length: 16 }, () => Math.floor(Math.random() * 256)));\n    const agora = new Date();\n    const tokenCreated = agora.toISOString();\n    const timestampCreated = tokenCreated.replace(/\\.\\d{3}Z$/, 'Z');\n    const expires = new Date(agora.getTime() + 60000).toISOString().replace(/\\.\\d{3}Z$/, 'Z');\n    const wsId = Math.random().toString(36).substring(2, 18).toUpperCase();\n\n    const digestInput = Buffer.concat([\n        nonceBytes,\n        Buffer.from(tokenCreated, 'utf8'),\n        Buffer.from(String(j.ws_senha ?? '').trim(), 'utf8'),\n    ]);\n\n    return {\n        json: {\n            ...j,\n            nonce: nonceBytes.toString('base64'),\n            tokenCreated,\n            timestampCreated,\n            expires,\n            wsId,\n        },\n        binary: {\n            digestInput: {\n                data: digestInput.toString('base64'),\n                mimeType: 'application/octet-stream',\n                fileName: 'digest-input.bin',\n            },\n        },\n    };\n});\n"
+      },
+      "id": "3586364c-bafb-54da-af80-b2c52cf50f48",
+      "name": "Prepara segurança",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "binaryData": true,
+        "binaryPropertyName": "digestInput",
+        "type": "SHA1",
+        "encoding": "base64"
+      },
+      "id": "d99c3b05-b367-552d-806d-9dbb70773db4",
+      "name": "Crypto",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Envelope SOAP do Exporta Dados com WS-Security. Segredos não seguem adiante.\nconst escaparXml = (t) => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst cabecalhoWsSecurity = (meta, passwordDigest, nonce, tokenCreated, timestampCreated, expires, wsId) => meta.ws_security === false\n    ? '<soapenv:Header/>'\n    : '<soapenv:Header>'\n        + '<wsse:Security soapenv:mustUnderstand=\"1\" xmlns:wsse=\"http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd\" xmlns:wsu=\"http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-utility-1.0.xsd\">'\n        + `<wsu:Timestamp wsu:Id=\"TS-${wsId}\"><wsu:Created>${timestampCreated}</wsu:Created><wsu:Expires>${expires}</wsu:Expires></wsu:Timestamp>`\n        + `<wsse:UsernameToken wsu:Id=\"UsernameToken-${wsId}\">`\n        + `<wsse:Username>${escaparXml(String(meta.ws_username ?? '').trim())}</wsse:Username>`\n        + `<wsse:Password Type=\"http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-username-token-profile-1.0#PasswordDigest\">${passwordDigest}</wsse:Password>`\n        + `<wsse:Nonce EncodingType=\"http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-soap-message-security-1.0#Base64Binary\">${nonce}</wsse:Nonce>`\n        + `<wsu:Created>${tokenCreated}</wsu:Created>`\n        + '</wsse:UsernameToken></wsse:Security></soapenv:Header>';\n\nconst { ws_senha, ed_codigo, ed_chave, nonce, tokenCreated, timestampCreated, expires, wsId, data: passwordDigest, ...meta } = $input.first().json;\nconst { empresa, ...especificos } = meta.consulta.parametros;\nconst parametros = JSON.stringify({ empresa, codigo: ed_codigo, chave: ed_chave, tipoSaida: 'json', ...especificos });\n\nconst soapXml = '<soapenv:Envelope xmlns:soapenv=\"http://schemas.xmlsoap.org/soap/envelope/\" xmlns:ser=\"http://services.soc.age.com/\">'\n    + cabecalhoWsSecurity(meta, passwordDigest, nonce, tokenCreated, timestampCreated, expires, wsId)\n    + `<soapenv:Body><ser:exportaDadosWs><arg0><parametros>${escaparXml(parametros)}</parametros></arg0></ser:exportaDadosWs></soapenv:Body></soapenv:Envelope>`;\n\nreturn [{ json: { estado: meta.estado, identificador: meta.consulta.id, ws_url: meta.ws_url, soapXml } }];"
+      },
+      "id": "ae4129db-979f-5229-a239-f6e2081209fe",
+      "name": "Monta SOAP",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.ws_url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "text/xml;charset=UTF-8"
+            },
+            {
+              "name": "SOAPAction",
+              "value": "\"\""
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "text/xml",
+        "body": "={{ $json.soapXml }}",
+        "options": {}
+      },
+      "id": "f785361c-89b0-5d9c-a9cb-fd9f1c60ed49",
+      "name": "WS Exporta Dados",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1980,
+        300
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Lê a resposta e guarda em estado.lidas[identificador]. Falha de rede ou do\n// SOAP tenta de novo até 3 vezes, com assinatura nova (volta ao Prepara segurança).\nconst { estado, identificador } = $('Monta SOAP').first().json;\nconst desescapar = (t) => String(t ?? '')\n    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '\"').replace(/&apos;/g, \"'\")\n    .replace(/&#(\\d+);/g, (_, n) => String.fromCharCode(Number(n)))\n    .replace(/&amp;/g, '&');\nconst tag = (xml, nome) => {\n    const m = xml.match(new RegExp(`<(?:[\\\\w-]+:)?${nome}>([\\\\s\\\\S]*?)</(?:[\\\\w-]+:)?${nome}>`));\n    if (!m) return null;\n    const cdata = m[1].match(/^<!\\[CDATA\\[([\\s\\S]*)\\]\\]>$/);\n    return cdata ? cdata[1] : desescapar(m[1]);\n};\nconst seguir = () => [{ json: { estado } }];\nconst falhar = (motivo) => {\n    estado.tentativas++;\n    if (estado.tentativas >= 3) { estado.erro = `SOC: ${motivo}`; estado.status = 502; }\n    return seguir();\n};\n\nconst resposta = $input.first().json;\nif (resposta.error) return falhar(String(resposta.error.message ?? resposta.error.description ?? 'sem resposta'));\nconst xml = resposta.data ?? resposta.body ?? resposta;\nif (typeof xml !== 'string') return falhar('resposta em formato inesperado');\nconst falhaSoap = tag(xml, 'faultstring');\nif (falhaSoap) return falhar(falhaSoap);\n\nestado.tentativas = 0;\nif (String(tag(xml, 'erro') ?? '').trim() === 'true') {\n    // Na primeira consulta é erro de verdade; nas demais, segue sem esses dados (como no fluxo antigo).\n    if (identificador === 'exames_ficha') { estado.erro = `SOC: ${tag(xml, 'mensagemErro') || 'erro no Exporta Dados'}`; estado.status = 502; }\n    estado.lidas[identificador] = [];\n    return seguir();\n}\ntry {\n    const dados = JSON.parse((tag(xml, 'retorno') ?? '').trim() || '[]');\n    estado.lidas[identificador] = (Array.isArray(dados) ? dados : [dados]).filter(Boolean);\n} catch (e) {\n    return falhar(`resposta inválida (${e.message})`);\n}\nreturn seguir();"
+      },
+      "id": "58e97aef-341d-52d7-b55b-a33cc761359b",
+      "name": "Interpreta resposta",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2200,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Valida pedido",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valida pedido": {
+      "main": [
+        [
+          {
+            "node": "Integração SOC",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Integração SOC": {
+      "main": [
+        [
+          {
+            "node": "Exporta Dados",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Exporta Dados": {
+      "main": [
+        [
+          {
+            "node": "Próxima consulta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Próxima consulta": {
+      "main": [
+        [
+          {
+            "node": "Terminou?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Terminou?": {
+      "main": [
+        [
+          {
+            "node": "Monta resposta",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepara segurança",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Monta resposta": {
+      "main": [
+        [
+          {
+            "node": "Responder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepara segurança": {
+      "main": [
+        [
+          {
+            "node": "Crypto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Crypto": {
+      "main": [
+        [
+          {
+            "node": "Monta SOAP",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Monta SOAP": {
+      "main": [
+        [
+          {
+            "node": "WS Exporta Dados",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "WS Exporta Dados": {
+      "main": [
+        [
+          {
+            "node": "Interpreta resposta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Interpreta resposta": {
+      "main": [
+        [
+          {
+            "node": "Próxima consulta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Sao_Paulo"
+  },
+  "pinData": {}
+}
