@@ -2,7 +2,7 @@
 
 O que o sistema consulta no SOC, onde cada item é configurado e o que ainda está fixo nos fluxos do n8n. Levantamento feito nos fluxos publicados em 16/12/2026.
 
-A configuração é por unidade, em **Configurações > Integrações** (só admin). Chaves e senha ficam no banco, nunca em código ou documentação. Na tela, a lista vem de `configuracoes/integracoes/catalogo.ts`; o quadro **Situação por módulo** mostra o que falta preencher (não testa a conexão).
+A configuração é por unidade, em **Configurações > Integrações** (só admin). Chaves e senha ficam no banco, nunca em código ou documentação. Na tela, a lista vem de `configuracoes/integracoes/catalogo.ts`; o quadro **Situação por módulo** mostra o que falta preencher: não testa a conexão nem indica se o fluxo já lê a tela (ver a tabela abaixo).
 
 ## Situação dos fluxos
 

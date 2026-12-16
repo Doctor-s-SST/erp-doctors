@@ -33,11 +33,6 @@ export function SituacaoModulos({ preenchimento }: { preenchimento: Preenchiment
                                         {pendencias.map((p) => <li key={p}>{p}</li>)}
                                     </ul>
                                 )}
-                                {m.aviso && (
-                                    <p className="mt-2 rounded bg-amber-50 px-2 py-1 text-[11px] text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
-                                        {m.aviso}
-                                    </p>
-                                )}
                             </div>
                         );
                     })}

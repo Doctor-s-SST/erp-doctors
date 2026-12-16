@@ -10,15 +10,13 @@ export interface ModuloSoc {
     id: Modulo
     nome: string
     descricao: string
-    /** Fluxo do n8n que ainda usa valores fixos e não lê esta tela. Apagar quando o fluxo for trocado. */
-    aviso?: string
 }
 
 export const MODULOS: ModuloSoc[] = [
     { id: "recepcao", nome: "Recepção", descricao: "Importar ficha pelo sequencial, na Chamada de Senhas." },
     { id: "agendamentos", nome: "Agendamentos", descricao: "Sincronização da agenda, horários livres e ocupação." },
     { id: "totem", nome: "Totem", descricao: "Autoatendimento: cadastro, riscos e criação da ficha." },
-    { id: "aso", nome: "Gestão de ASO", descricao: "ASOs, documentos do GED e envio por e-mail.", aviso: "Os fluxos deste módulo ainda usam valores fixos: preencher aqui não muda o funcionamento atual." },
+    { id: "aso", nome: "Gestão de ASO", descricao: "ASOs, documentos do GED e envio por e-mail." },
 ]
 
 export interface ExportaDadosPadrao {

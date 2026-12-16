@@ -1161,7 +1161,7 @@
           "Webhooks n8n (internos)"
         ],
         "summary": "Workflow extracao_aso_sequencial",
-        "description": "Consulta a ficha no SOC pelo sequencial.\n\nURL completa configurada no servidor do ERP em `N8N_WEBHOOK_SEQUENCIAL_URL`. Host do n8n não publicado nesta especificação.",
+        "description": "Consulta a ficha no SOC pelo sequencial. Substituído pelo `importar_ficha_soc`; manter só até a troca em todos os ambientes.\n\nURL completa configurada no servidor do ERP em `N8N_WEBHOOK_SEQUENCIAL_URL`. Host do n8n não publicado nesta especificação.",
         "servers": [
           {
             "url": "https://{hostWebhookN8n}",
