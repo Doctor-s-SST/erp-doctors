@@ -57,7 +57,7 @@ A consulta preserva o status HTTP devolvido pelo n8n; a decisão final é tomada
 }
 ```
 
-Ações aceitas: `CONCLUIDO`, `LIBERAR`, `LIBERAR-ENVIAR`, `ASSINADO`, `PENDENCIA`, `ENVIAR-PENDENCIA`, `ENVIADO`, `REENVIAR-ASO` e `REENVIAR-PENDENCIA`. Estados adicionais no banco: `ENVIADO_DIRETO` e `PENDENCIA_ENVIADA`.
+Ações aceitas: `CONCLUIDO`, `LIBERAR`, `LIBERAR-ENVIAR`, `ASSINADO`, `PENDENCIA`, `ENVIAR-PENDENCIA`, `ENVIADO`, `REENVIAR-ASO` e `REENVIAR-PENDENCIA`. Com `voltarStatus: true` e `LIBERAR`, a rota desfaz `ASSINADO` ou `PENDENCIA` (só admin, operador e recepção; 409 se algum ASO já foi enviado) e grava `VOLTAR-STATUS` na auditoria; o campo não vai para o n8n. Estados adicionais no banco: `ENVIADO_DIRETO` e `PENDENCIA_ENVIADA`.
 
 Comportamento da rota:
 
@@ -71,7 +71,8 @@ O script SQL de criação de `pacientes_assinatura_logs` não está versionado n
 
 - `400`: entrada inválida;
 - `401`: sem sessão;
-- `403`: perfil inativo ou sem unidade;
+- `403`: perfil inativo, sem unidade ou sem permissão para voltar o status do ASO;
+- `409`: o ASO já foi enviado ou já voltou para Assinar;
 - `502`: o n8n falhou ou não devolveu JSON válido;
 - `500`: erro interno.
 

@@ -31,6 +31,7 @@ import {
     X,
     MailCheck,
     RotateCcw,
+    Undo2,
 } from "lucide-react";
 
 import {
@@ -45,7 +46,8 @@ import {
 import { ConfirmarAcaoModal } from "./components/ConfirmarAcaoModal";
 import { RegistrarPendenciaModal } from "./components/RegistrarPendenciaModal";
 import { EnviarPendenciasModal } from "./components/EnviarPendenciasModal";
-import { criarPayloadAcaoAso, criarPayloadAcoesAso, AcaoAso } from "@/lib/aso-assinatura";
+import { VoltarStatusModal } from "./components/VoltarStatusModal";
+import { criarPayloadAcaoAso, criarPayloadAcoesAso, criarPayloadVoltarStatus, AcaoAso, OBSERVACAO_ASO_MONTADO, STATUS_QUE_PODEM_VOLTAR } from "@/lib/aso-assinatura";
 import { LIMITE_PACIENTES_ACAO_ASO, mensagemErrosFuncionarios } from "@/lib/resultado-acao-aso";
 import { ProblemaAcao, problemaDoPaciente, solicitarAcaoN8n } from "./resultado-acao";
 
@@ -58,6 +60,9 @@ const BADGE_CONFIG: Record<string, { label: string; className: string }> = {
     ENVIADO_DIRETO: { label: "Enviado direto", className: "bg-cyan-600 text-white" },
     PENDENCIA_ENVIADA: { label: "Pendência enviada", className: "bg-violet-600 text-white" },
 };
+
+const podeVoltarStatus = (paciente: Pacientes) =>
+    STATUS_QUE_PODEM_VOLTAR.some((status) => status === paciente.acao);
 
 export default function AssinaturaAsoPage() {
     const [pacientes, setPacientes] = useState<Pacientes[]>([]);
@@ -85,6 +90,8 @@ export default function AssinaturaAsoPage() {
     const [pendenciasParaEnviar, setPendenciasParaEnviar] = useState<Pacientes[]>([]);
     const [observacoesEnvioPendencia, setObservacoesEnvioPendencia] = useState<Record<string, string>>({});
     const [modoPendencia, setModoPendencia] = useState<"REGISTRAR" | "ENVIAR" | "REENVIAR">("ENVIAR");
+
+    const [itensParaVoltar, setItensParaVoltar] = useState<Pacientes[]>([]);
 
     const [itemSelecionado, setItemSelecionado] = useState<Pacientes | null>(null);
     const [enviando, setEnviando] = useState(false);
@@ -346,7 +353,8 @@ export default function AssinaturaAsoPage() {
         itens: Pacientes[];
         acao: AcaoAso;
         payload: unknown;
-        statusLocal?: StatusLocal;
+        /** `null` devolve o ASO para a fila Assinar; sem valor, o status não muda. */
+        statusLocal?: StatusLocal | null;
         observacoes?: Record<string, string>;
         textoSucesso: string;
     }): Promise<boolean> => {
@@ -371,13 +379,16 @@ export default function AssinaturaAsoPage() {
 
             // Só os pacientes confirmados pelo n8n podem mudar de status no banco.
             // Cada gravação tem resultado próprio, inclusive quando outra falha.
-            if (statusLocal) {
+            if (statusLocal !== undefined) {
                 const gravacoes = await Promise.allSettled(resultado.confirmados.map(async paciente => {
                     const dados: Partial<Pacientes> = { acao: statusLocal };
                     const observacao = observacoes?.[paciente.id!];
                     if (observacao !== undefined) dados.observacao = observacao;
-                    const { data, error } = await supabase.from("pacientes_assinatura")
-                        .update(dados).eq("id", paciente.id!).select("id");
+                    let atualizacao = supabase.from("pacientes_assinatura")
+                        .update(dados).eq("id", paciente.id!);
+                    // Ao voltar, não desfaz um envio feito por outra pessoa nesse meio-tempo.
+                    if (statusLocal === null) atualizacao = atualizacao.in("acao", STATUS_QUE_PODEM_VOLTAR);
+                    const { data, error } = await atualizacao.select("id");
                     if (error || !data?.length) throw new Error("Gravação não confirmada.");
                     return { id: paciente.id!, dados };
                 }));
@@ -402,7 +413,7 @@ export default function AssinaturaAsoPage() {
             // Isso evita incluir esse paciente novamente no próximo envio em massa.
             const idsConfirmados = new Set(resultado.confirmados.map(item => item.id!));
             setSelecionadosEmMassa(prev => prev.filter(id => !idsConfirmados.has(id)));
-            const concluidos = statusLocal ? atualizados.length : resultado.confirmados.length;
+            const concluidos = statusLocal !== undefined ? atualizados.length : resultado.confirmados.length;
             setProblemasAcao(problemas);
             setResumoAcao({ total: itens.length, concluidos, problemas: problemas.length });
             if (!problemas.length) {
@@ -450,6 +461,27 @@ export default function AssinaturaAsoPage() {
             itens, acao: "ENVIADO", payload: criarPayloadAcaoAso(itens, "ENVIADO"),
             statusLocal: "ENVIADO", textoSucesso: "ASO(s) enviado(s) com sucesso!",
         });
+    };
+
+    const abrirVoltarEmMassa = () => setItensParaVoltar(
+        pacientes.filter(p => p.id && selecionadosEmMassa.includes(p.id) && podeVoltarStatus(p))
+    );
+
+    // Volta ASOs assinados ou com pendência, ainda não enviados, para a fila Assinar.
+    const confirmarVoltarStatus = async () => {
+        const itens = itensParaVoltar;
+        const realizado = await executarAcao({
+            itens, acao: "LIBERAR", payload: criarPayloadVoltarStatus(itens),
+            statusLocal: null,
+            observacoes: Object.fromEntries(itens.map(item => [item.id!, OBSERVACAO_ASO_MONTADO])),
+            textoSucesso: "ASO(s) de volta na fila Assinar!",
+        });
+        if (!realizado) return;
+        setItensParaVoltar([]);
+        // Uma nova pendência não pode reaproveitar a justificativa desfeita.
+        setObservacoesEnvioPendencia(prev => Object.fromEntries(
+            Object.entries(prev).filter(([id]) => !itens.some(item => item.id === id))
+        ));
     };
 
     const assinarEmMassa = async () => {
@@ -606,6 +638,11 @@ export default function AssinaturaAsoPage() {
                         {quantidadeSelecionadaPorTipo.pendencia > 0 && (
                             <Button onClick={() => enviarEmMassa("PENDENCIA")} disabled={enviando} className="bg-red-600 hover:bg-red-700 text-white gap-2">
                                 <MessageCircleWarning className="w-4 h-4" /> Enviar {quantidadeSelecionadaPorTipo.pendencia} pendência(s)
+                            </Button>
+                        )}
+                        {quantidadeSelecionadaPorTipo.aso + quantidadeSelecionadaPorTipo.pendencia > 0 && (
+                            <Button onClick={abrirVoltarEmMassa} disabled={enviando} className="bg-amber-600 hover:bg-amber-700 text-white gap-2">
+                                <Undo2 className="w-4 h-4" /> Voltar {quantidadeSelecionadaPorTipo.aso + quantidadeSelecionadaPorTipo.pendencia} para Assinar
                             </Button>
                         )}
                     </div>
@@ -1007,6 +1044,20 @@ export default function AssinaturaAsoPage() {
                                                         </Button>
                                                     )}
 
+                                                    {/* VOLTAR PARA A FILA ASSINAR */}
+                                                    {isOperador && filtroStatus === "ENVIAR" && podeVoltarStatus(item) && (
+                                                        <Button
+                                                            variant="ghost"
+                                                            size="sm"
+                                                            disabled={enviando} onClick={() => setItensParaVoltar([item])}
+                                                            className="w-fit px-2 flex gap-2 font-medium text-amber-600 bg-amber-500/10 hover:bg-amber-500/20 hover:text-amber-600 border border-amber-500/30"
+                                                            title="Voltar para a fila Assinar"
+                                                        >
+                                                            <Undo2 className="w-4 h-4" />
+                                                            <span>Voltar</span>
+                                                        </Button>
+                                                    )}
+
                                                     {/* REENVIAR ASO */}
                                                     {isOperador && (filtroStatus === "ENVIADO" || filtroStatus === "TODOS") && (item.acao === "ENVIADO" || item.acao === "ENVIADO_DIRETO") && (
                                                         <Button
@@ -1078,6 +1129,14 @@ export default function AssinaturaAsoPage() {
                 onJustificativaChange={setJustificativa}
                 onClose={() => { if (!requisicaoEmAndamento.current) setPendenciaOpen(false); }}
                 onConfirm={confirmarPendencia}
+            />
+
+            {/* MODAL: VOLTAR PARA A FILA ASSINAR */}
+            <VoltarStatusModal
+                pacientes={itensParaVoltar}
+                enviando={enviando}
+                onClose={() => { if (!requisicaoEmAndamento.current) setItensParaVoltar([]); }}
+                onConfirm={confirmarVoltarStatus}
             />
 
             <EnviarPendenciasModal

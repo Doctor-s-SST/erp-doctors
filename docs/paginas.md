@@ -36,7 +36,7 @@ Os perfis abaixo são os liberados pelo proxy de rotas (`ROUTE_PERMISSIONS` em `
 | Rota | Perfis | Uso |
 |---|---|---|
 | `/aso/aso-pendente` | admin, operador, recepcao | sincronização, prazos e liberação |
-| `/aso/assinatura-aso` | admin, operador, especialista, recepcao | assinatura, pendências e envios |
+| `/aso/assinatura-aso` | admin, operador, especialista, recepcao | assinatura, pendências e envios; na fila Enviar, **Voltar** (admin, operador e recepção) devolve à fila Assinar o ASO assinado ou com pendência ainda não enviado |
 | `/aso/prazo-exames` | admin, operador, recepcao | cadastro e importação de prazos; **Modelo Excel** baixa `Modelo_Importacao_Prazos_ASO.xlsx` com os prazos cadastrados e a aba Instruções; **Importar Planilha** (.xlsx/.xls/.csv) mostra a prévia com Novo, Atualizar (com o que muda), Já existe e Erro e só grava ao confirmar, com upsert por (`unidade_id`, `nome_exame`) — `aso/prazo-exames/components/ImportarPrazosExames.tsx` |
 
 No módulo ASO, o especialista acessa apenas Assinatura e Envio. O proxy aplica todas as regras cujo prefixo casa com a rota: `/aso/` libera o módulo e as regras de `/aso/aso-pendente` e `/aso/prazo-exames` restringem essas duas telas.

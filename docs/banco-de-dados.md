@@ -1,6 +1,6 @@
 # Banco de dados
 
-PostgreSQL do Supabase, hospedado na VPS. As tabelas da aplicação ficam no schema `public` (25 tabelas); os usuários de login ficam em `auth.users`. O dicionário de dados completo, com os diagramas entidade-relacionamento, está na seção 8 do documento técnico.
+PostgreSQL do Supabase, hospedado na VPS. As tabelas da aplicação ficam no schema `public` (31 tabelas); os usuários de login ficam em `auth.users`. O dicionário de dados completo, com os diagramas entidade-relacionamento, está na seção 8 do documento técnico.
 
 ## Tabelas
 
@@ -36,7 +36,7 @@ Os logotipos da unidade ficam no bucket `logos` do Supabase Storage (não é uma
 
 ## RLS
 
-O RLS está ativo em 23 das 25 tabelas. Estar ativo, porém, não garante proteção: no PostgreSQL, as políticas permissivas de uma tabela se somam (basta uma permitir). A análise das 59 políticas do esquema (`docs/sql/schema_public.sql`, 28/10/2026) mostra que o isolamento por unidade existe (políticas `*_unit_isolation`, baseadas em `get_my_unit()`), mas várias políticas mais abertas o anulam.
+O RLS está ativo em 29 das 31 tabelas. Estar ativo, porém, não garante proteção: no PostgreSQL, as políticas permissivas de uma tabela se somam (basta uma permitir). A análise das 63 políticas do esquema (`docs/sql/schema_public.sql`, 15/12/2026) mostra que o isolamento por unidade existe (políticas `*_unit_isolation`, baseadas em `get_my_unit()`), mas várias políticas mais abertas o anulam. As tabelas `integracao_soc` e `integracao_soc_exporta_dados` têm RLS ativo sem política (acesso só por função ou `service_role`), e as de agendamentos e notificações respeitam a unidade ou o próprio usuário.
 
 O padrão correto, usado na maioria das tabelas, é `unidade_id = get_my_unit()` para o papel `authenticated`.
 
@@ -81,7 +81,7 @@ Antes de aplicar, teste em homologação com cada perfil e com o distribuidor SS
 
 As transições de status feitas por cada função estão em [funcoes-banco.md](funcoes-banco.md#ciclo-de-status-pelas-funções).
 
-`pacientes_assinatura.acao`: `null` aguarda assinatura; `ASSINADO` aguarda envio; `PENDENCIA` aguarda envio da justificativa; `ENVIADO`, `ENVIADO_DIRETO` e `PENDENCIA_ENVIADA` são estados finais.
+`pacientes_assinatura.acao`: `null` aguarda assinatura; `ASSINADO` aguarda envio; `PENDENCIA` aguarda envio da justificativa; `ENVIADO`, `ENVIADO_DIRETO` e `PENDENCIA_ENVIADA` são estados finais. `ASSINADO` e `PENDENCIA` podem voltar a `null` pelo botão Voltar (`VOLTAR-STATUS` em `pacientes_assinatura_logs`).
 
 ## Regras de ASO
 
