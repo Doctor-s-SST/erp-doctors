@@ -20,6 +20,7 @@ const ROUTE_PERMISSIONS: Record<string, string[]> = {
   "/configuracoes/grupos-especialidades": ["admin", "operador"],
   "/configuracoes/painel": ["admin"],
   "/configuracoes/integracoes": ["admin"],
+  "/configuracoes/emails": ["admin"],
   "/dashboards/": ["admin",],
   "/sistema-filas/analise-dados": ["admin", "especialista", "recepcao", "operador"],
 }

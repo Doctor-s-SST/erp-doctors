@@ -30,6 +30,14 @@ O perfil totem abre direto o autoatendimento (`/totem`), para o funcionário reg
 
 Gerencia usuários, unidade, salas, profissionais, grupos, painel, especialidades e exames (Kanban) e dashboards. Alterações de cadastros afetam a operação em tempo real.
 
+## E-mail de faltas às empresas
+
+Em **Relatórios > Agendamentos**, carregue o período, aplique os filtros e clique em **Enviar faltas por e-mail** (admin e operador). Confira os destinatários, ajuste o assunto e a mensagem, veja a prévia, marque uma ou mais empresas e envie. O envio não pode ser desfeito. Se aparecer **Sem confirmação**, confira na conta de cópia se o e-mail saiu antes de reenviar.
+
+## Modelos de e-mail, assinatura e SMTP
+
+Em **Configurações > E-mails** (só admin), altere os textos enviados às empresas, a assinatura corporativa e o cadastro do servidor de envio (ainda não usado: os e-mails saem pela conta do n8n). **Voltar ao texto padrão** desfaz a personalização de um modelo. Clique em **Salvar** para valer.
+
 ## Ações em massa
 
 Confira o filtro, os itens selecionados e a quantidade indicada no botão. Em pendências de ASO, preencha a justificativa de cada paciente. Aguarde a mensagem de sucesso antes de atualizar ou sair da tela.

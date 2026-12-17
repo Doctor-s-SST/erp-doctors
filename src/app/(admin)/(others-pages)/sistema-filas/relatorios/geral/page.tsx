@@ -16,8 +16,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { supabase } from '@/lib/supabase';
 
 import { DialogGrupoEspecialidade } from '@/components/grupos/DialogGrupoEspecialidade';
-import { atendimentoPertenceAoGrupo, normalizarEspecialidade } from '@/lib/grupos-especialidades';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { FiltroMultiplo } from '@/components/relatorios/FiltroMultiplo';
 import {
     aguardarJobRelatorio,
     calcularPeriodoRelatorio,
@@ -25,6 +24,14 @@ import {
     parseAcionamentoToDate,
     parseTempoToSegundos,
 } from '../../shared/relatorios';
+import {
+    filtrarAtendimentos,
+    manterExistentes,
+    opcoesAtendimento,
+    OPCOES_SENHA,
+    SELECAO_VAZIA,
+    type SelecaoAtendimento,
+} from '../../shared/filtros-atendimento';
 
 export default function PaginaRelatorio() {
     const [loading, setLoading] = useState(false);
@@ -35,7 +42,7 @@ export default function PaginaRelatorio() {
     const [dias, setDias] = useState<'hoje' | 'ontem' | 'semana' | 'quinzena' | 'mes' | 'personalizado'>('hoje');
 
     const [openGrupo, setOpenGrupo] = useState(false);
-    const [grupoSelecionado, setGrupoSelecionado] = useState('todos');
+    const [selecao, setSelecao] = useState<SelecaoAtendimento>(SELECAO_VAZIA);
     const [grupos, setGrupos] = useState<any[]>([]);
 
     // Configuração de ordenação: key é a coluna, direction é 'asc' ou 'desc'
@@ -47,8 +54,7 @@ export default function PaginaRelatorio() {
         horaInicio: '00:00',
         horaFim: '23:59',
         unidadeId: '',
-        buscaNome: '',
-        tipoSenha: 'todos'
+        buscaNome: ''
     });
 
     const [formUnidade, setFormUnidade] = useState({
@@ -163,6 +169,7 @@ export default function PaginaRelatorio() {
             if (resposta.status === "done") {
                 const dados = resposta.data || [];
                 setDadosRelatorio(dados);
+                setSelecao(atual => manterExistentes(atual, dados as any[]));
                 toast.success(`${dados.length} atendimentos encontrados`);
             }
         }
@@ -173,49 +180,16 @@ export default function PaginaRelatorio() {
         }
     };
 
-    const grupoAtual = useMemo(() => {
-        if (grupoSelecionado === 'todos') return null;
-        return grupos.find(g => String(g.id) === String(grupoSelecionado)) || null;
-    }, [grupos, grupoSelecionado]);
+    const opcoes = useMemo(
+        () => opcoesAtendimento(dadosRelatorio, filtros, selecao, grupos),
+        [dadosRelatorio, filtros, selecao, grupos]
+    );
 
+    const opcoesGrupo = grupos.map(g => ({ valor: String(g.id), rotulo: g.nome }));
 
     const dadosFiltradosOrdenados = useMemo(() => {
-        let items = [...dadosRelatorio];
-
         // 1. FILTRAGEM
-        items = items.filter(item => {
-            const nome = item?.cabecalho?.nome || "";
-            const senha = item?.cabecalho?.senha || "";
-            const acionamentoStr = item?.cabecalho?.acionamento || "";
-            const busca = filtros.buscaNome.toLowerCase();
-
-            const horaAtendimento = acionamentoStr.split(' ')[1]?.substring(0, 5);
-            if (horaAtendimento && (horaAtendimento < filtros.horaInicio || horaAtendimento > filtros.horaFim)) return false;
-
-            const atendeTipo = () => {
-                if (filtros.tipoSenha === 'todos') return true;
-                if (filtros.tipoSenha === 'encaixe') return item.cabecalho.encaixe === true;
-                if (filtros.tipoSenha === 'normal') return senha.startsWith('N');
-                if (filtros.tipoSenha === 'preferencial') return senha.startsWith('P');
-                return true;
-            };
-
-            const atendeBusca = nome.toLowerCase().includes(busca) || senha.toLowerCase().includes(busca);
-            return atendeTipo() && atendeBusca;
-        });
-
-        if (
-            grupoSelecionado !== 'todos' &&
-            grupoAtual
-        ) {
-
-            items = items.filter(item =>
-                atendimentoPertenceAoGrupo(
-                    grupoAtual,
-                    (item.especialidades || []).map((e: string) => normalizarEspecialidade(e))
-                )
-            );
-        }
+        const items = filtrarAtendimentos(dadosRelatorio, filtros, selecao, grupos);
 
         // 2. ORDENAÇÃO
         if (sortConfig) {
@@ -249,7 +223,7 @@ export default function PaginaRelatorio() {
         }
 
         return items;
-    }, [dadosRelatorio, filtros, sortConfig, grupoSelecionado, grupoAtual]);
+    }, [dadosRelatorio, filtros, sortConfig, selecao, grupos]);
 
     const indicadores = useMemo(() => {
 
@@ -590,8 +564,8 @@ export default function PaginaRelatorio() {
                     <div className="bg-background rounded-2xl shadow-sm border border-border p-6 space-y-4">
                         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                             {/* Busca */}
-                            <div className="md:col-span-2 space-y-2">
-                                <label className="text-[10px] font-black text-gray-400 uppercase">Buscar (Nome/Senha)</label>
+                            <div className="md:col-span-2 space-y-1">
+                                <label className="block text-[10px] font-black leading-normal text-gray-400 uppercase">Buscar (Nome/Senha)</label>
                                 <div className="relative">
                                     <Search className="w-4 h-4 absolute left-3 top-3 text-gray-400" />
                                     <input type="text" className="w-full pl-10 pr-4 py-2 bg-gray-50 dark:bg-gray-800 border border-gray-200 rounded-xl text-sm"
@@ -600,15 +574,7 @@ export default function PaginaRelatorio() {
                             </div>
 
                             {/* Tipo Senha */}
-                            <div className="space-y-2">
-                                <label className="text-[10px] font-black text-gray-400 uppercase">Tipo de Senha</label>
-                                <select className="w-full p-2 bg-gray-50 dark:bg-gray-800 border border-gray-200 rounded-xl text-sm" value={filtros.tipoSenha} onChange={(e) => setFiltros({ ...filtros, tipoSenha: e.target.value })}>
-                                    <option value="todos">Todos</option>
-                                    <option value="normal">Normal</option>
-                                    <option value="preferencial">Preferencial</option>
-                                    <option value="encaixe">Encaixe</option>
-                                </select>
-                            </div>
+                            <FiltroMultiplo rotulo="Tipo de Senha" todos="Todos" opcoes={OPCOES_SENHA} valor={selecao.senhas} onChange={(senhas) => setSelecao({ ...selecao, senhas })} />
 
                             {/* Ação */}
                             <div className="flex items-end">
@@ -618,9 +584,9 @@ export default function PaginaRelatorio() {
                             </div>
                         </div>
 
-                        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 pt-4 border-t border-gray-100 dark:border-gray-800">
+                        <div className="grid grid-cols-1 gap-4 pt-4 sm:grid-cols-2 lg:grid-cols-5 border-t border-gray-100 dark:border-gray-800">
                             <div className="space-y-1">
-                                <label className="text-[10px] font-black text-gray-400 uppercase">Período de atendimento</label>
+                                <label className="block text-[10px] font-black leading-normal text-gray-400 uppercase">Período de atendimento</label>
                                 <select
                                     value={dias}
                                     onChange={(e) => setDias(e.target.value as any)}
@@ -667,8 +633,8 @@ export default function PaginaRelatorio() {
                                 )
                                 }
                             </div>
-                            <div className="space-y-2">
-                                <label className="text-[10px] font-black text-muted-foreground uppercase">Horário</label>
+                            <div className="space-y-1">
+                                <label className="block text-[10px] font-black leading-normal text-gray-400 uppercase">Horário</label>
 
                                 <select
                                     value={periodo}
@@ -681,44 +647,14 @@ export default function PaginaRelatorio() {
                                     <option value="personalizado">Personalizado</option>
                                 </select>
                             </div>
-                            <div className="space-y-2">
-                                <label className="text-[10px] font-black text-muted-foreground uppercase">Grupo de Filtro</label>
-
-                                <Select
-                                    value={grupoSelecionado}
-                                    onValueChange={setGrupoSelecionado}
-                                >
-                                    <SelectTrigger>
-                                        <SelectValue placeholder="Grupo de Especialidades" />
-                                    </SelectTrigger>
-
-                                    <SelectContent>
-                                        <SelectItem value="todos">
-                                            Todos
-                                        </SelectItem>
-
-                                        {grupos.length === 0 ? (
-                                            <SelectItem value="vazio" disabled>
-                                                Nenhum grupo cadastrado
-                                            </SelectItem>
-                                        ) : (
-                                            grupos.map(grupo => (
-                                                <SelectItem
-                                                    key={grupo.id}
-                                                    value={grupo.id}
-                                                >
-                                                    {grupo.nome}
-                                                </SelectItem>
-                                            ))
-                                        )}
-                                    </SelectContent>
-                                </Select>
-                            </div>
+                            <FiltroMultiplo rotulo="Empresa" todos="Todas" opcoes={opcoes.empresas} valor={selecao.empresas} onChange={(empresas) => setSelecao({ ...selecao, empresas })} />
+                            <FiltroMultiplo rotulo="Tipo de Exame" todos="Todos" opcoes={opcoes.tipos} valor={selecao.tipos} onChange={(tipos) => setSelecao({ ...selecao, tipos })} />
+                            <FiltroMultiplo rotulo="Grupo de Filtro" todos="Todos" opcoes={opcoesGrupo} valor={selecao.grupos} onChange={(grupos) => setSelecao({ ...selecao, grupos })} />
 
                             {periodo === 'personalizado' && (
                                 <>
                                     <div className="space-y-1">
-                                        <label className="text-[10px] font-black text-muted-foreground uppercase">Hora Início</label>
+                                        <label className="block text-[10px] font-black leading-normal text-gray-400 uppercase">Hora Início</label>
                                         <input
                                             type="time"
                                             className="w-full p-2 bg-background border border-border rounded-xl text-sm"
@@ -728,7 +664,7 @@ export default function PaginaRelatorio() {
                                     </div>
 
                                     <div className="space-y-1">
-                                        <label className="text-[10px] font-black text-muted-foreground uppercase">Hora Fim</label>
+                                        <label className="block text-[10px] font-black leading-normal text-gray-400 uppercase">Hora Fim</label>
                                         <input
                                             type="time"
                                             className="w-full p-2 bg-background border border-border rounded-xl text-sm"

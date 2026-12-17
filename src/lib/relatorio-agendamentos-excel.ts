@@ -20,7 +20,7 @@ export interface DadosExcelAgendamentos {
 }
 
 /** `percentuais`: índices das colunas em %. */
-function montarAba(titulo: string, cabecalho: string[], linhas: Celula[][], larguras: number[], percentuais: number[] = []): XLSX.WorkSheet {
+export function montarAba(titulo: string, cabecalho: string[], linhas: Celula[][], larguras: number[], percentuais: number[] = []): XLSX.WorkSheet {
     const ws = XLSX.utils.aoa_to_sheet([[titulo], cabecalho, ...linhas])
     const ultima = cabecalho.length - 1
     ws["!merges"] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: ultima } }]

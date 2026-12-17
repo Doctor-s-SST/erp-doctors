@@ -18,10 +18,12 @@ PostgreSQL do Supabase, hospedado na VPS. As tabelas da aplicação ficam no sch
 | | `profissionais`, `profissional_especialidades` | profissionais, jornada e especialidades |
 | Grupos | `grupos_especialidades`, `grupo_especialidade_itens` | grupos de filtro e papel de cada item (obrigatória, opcional, excludente); o grupo guarda também `exibir_fila`, `exibir_dashboard` e `especialidade_fila_id` (ver [filas.md](filas.md#grupos-de-especialidades)) |
 | Atendimento | `pacientes` | cadastro importado da ficha do SOC |
-| Integrações | `integracao_soc`, `integracao_soc_exporta_dados` | configuração do web service do SOC (`empresa_principal`, `codigo_responsavel`, `codigo_usuario`, `ws_username`, `ws_url`, `ws_urls` (WSDL dos demais web services), `ws_senha`, `ws_security` (padrão ligado, fora da tela), `codigo_usuario_agenda`, `codigo_medico_ficha` (médico das fichas criadas pelo totem)) e código/chave de cada Exporta Dados por unidade; sem acesso direto para usuários (tela usa `get_integracao_soc`/`salvar_integracao_soc`, que não devolvem segredos); o n8n lê com service_role |
+| Integrações | `integracao_soc`, `integracao_soc_exporta_dados` | configuração do web service do SOC (`empresa_principal`, `codigo_responsavel`, `codigo_usuario`, `ws_username`, `ws_url`, `ws_urls` (WSDL dos demais web services), `ws_senha`, `ws_security` (padrão ligado, fora da tela), `codigo_usuario_agenda`, `codigo_medico_ficha` (médico das fichas criadas pelo totem), `parametros` (tipos do SOCGED, perfis de contato e e-mails corporativos)) e código/chave de cada Exporta Dados por unidade; sem acesso direto para usuários (tela usa `get_integracao_soc`/`salvar_integracao_soc`, que não devolvem segredos); o n8n lê com service_role |
+| | `email_configuracao` | modelos de e-mail personalizados, assinatura e SMTP da unidade; sem acesso direto dos usuários: o sistema usa as funções. O SMTP é só cadastro, nenhum envio o usa ainda. Ver [emails.md](emails.md) |
 | | `agendamentos_sincronizacoes` | log das execuções da sincronização de agendamentos; o insert do n8n dispara a gravação (trigger); leitura do admin da unidade; guarda 90 dias |
 | | `agendamentos` | agendados do SOC por dia (horário, empresa, funcionário, CPF, tipo, sequencial da ficha), gravados pelo n8n com `sincronizar_agendamentos`; `atendimento_id` liga ao atendimento; leitura da própria unidade. Ver [agendamentos.md](agendamentos.md) |
 | | `agenda_vagas` | vagas livres da agenda do SOC por dia (`vagas_livres`, `por_horario`), gravadas pelo n8n; capacidade do dia = vagas livres + agendados na agenda; leitura da própria unidade. Ver [agendamentos.md](agendamentos.md#tabela-agenda_vagas) |
+| | `agendamentos_faltas_emails` | histórico dos e-mails de faltas às empresas (período, agendamentos, destinatários, assunto, mensagem, situação e usuário); leitura e gravação de admin e operador da própria unidade; depois do resultado a linha não muda. Ver [agendamentos.md](agendamentos.md#enviar-faltas-por-e-mail) |
 | | `atendimentos` | senha e ciclo do paciente na unidade; `finaliza_recepcao_em` guarda o fim do contador de finalização da recepção; `alertas_totem` guarda os avisos do atendimento criado pelo totem para a recepção (`[{ tipo, texto }]`) |
 | | `atendimento_exames` | andamento de cada etapa nas especialidades |
 | | `chamadas_bloqueio` | trava de chamada: uma sala/profissional por etapa |
@@ -33,11 +35,11 @@ PostgreSQL do Supabase, hospedado na VPS. As tabelas da aplicação ficam no sch
 | Auditoria | `auditoria_acoes` | alterações com valor anterior e novo |
 | | `debug_reabertura_exames` | diagnóstico de reaberturas de exames |
 
-Os logotipos da unidade ficam no bucket `logos` do Supabase Storage (não é uma tabela).
+Os logotipos da unidade e a imagem da assinatura de e-mail ficam no bucket `logos` do Supabase Storage (não é uma tabela).
 
 ## RLS
 
-O RLS está ativo em 29 das 31 tabelas. Estar ativo, porém, não garante proteção: no PostgreSQL, as políticas permissivas de uma tabela se somam (basta uma permitir). A análise das 63 políticas do esquema (`docs/sql/schema_public.sql`, 15/12/2026) mostra que o isolamento por unidade existe (políticas `*_unit_isolation`, baseadas em `get_my_unit()`), mas várias políticas mais abertas o anulam. As tabelas `integracao_soc` e `integracao_soc_exporta_dados` têm RLS ativo sem política (acesso só por função ou `service_role`), e as de agendamentos e notificações respeitam a unidade ou o próprio usuário.
+O RLS está ativo em 32 das 34 tabelas. Estar ativo, porém, não garante proteção: no PostgreSQL, as políticas permissivas de uma tabela se somam (basta uma permitir). A análise das 67 políticas do esquema (`docs/sql/schema_public.sql`, 17/12/2026) mostra que o isolamento por unidade existe (políticas `*_unit_isolation`, baseadas em `get_my_unit()`), mas várias políticas mais abertas o anulam. As tabelas `integracao_soc`, `integracao_soc_exporta_dados` e `email_configuracao` têm RLS ativo sem política (acesso só por função ou `service_role`), e as de agendamentos e notificações respeitam a unidade ou o próprio usuário.
 
 O padrão correto, usado na maioria das tabelas, é `unidade_id = get_my_unit()` para o papel `authenticated`.
 

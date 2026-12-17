@@ -70,7 +70,10 @@ O painel de grupos do card da especialidade (em qualquer visão) não usa funç�
 | Função | O que faz |
 |---|---|
 | `get_integracao_soc()` | Admin da unidade (`check_is_admin`, `get_my_unit`). Devolve a configuração do SOC e os Exporta Dados sem segredos: só se a senha/chave está definida e os 4 últimos caracteres |
-| `salvar_integracao_soc(config, exporta_dados, remover)` | Admin da unidade. Upsert da configuração e dos Exporta Dados; senha/chave vazia mantém a atual, `limpar_*` apaga; `remover` exclui pelos identificadores |
+| `salvar_integracao_soc(config, exporta_dados, remover)` | Admin da unidade. Upsert da configuração (incluindo `parametros`: códigos e e-mails por módulo) e dos Exporta Dados; senha/chave vazia mantém a atual, `limpar_*` apaga; `remover` exclui pelos identificadores |
+| `get_email_configuracao()` | Admin da unidade. Modelos, assinatura e SMTP, sem a senha (só se está definida) |
+| `salvar_email_configuracao(config)` | Admin da unidade. Upsert. Senha vazia mantém a atual, se servidor e usuário não mudaram; servidor vazio apaga o SMTP |
+| `get_modelos_email()` | Usuário com unidade. Modelos personalizados, assinatura e e-mail de contato do ASO, sem dados do SMTP |
 | `fn_processar_sincronizacao_agendamentos()` | Trigger `BEFORE INSERT` em `agendamentos_sincronizacoes`: chama `sincronizar_agendamentos` com a lista recebida do n8n, grava `situacao`/`resultado`/`erro`, descarta a lista e apaga registros com mais de 90 dias |
 | `vincular_agendamento_atendimento(atendimento)` | Liga o atendimento ao agendamento do mesmo dia e unidade: mesmo sequencial, senão CPF, senão empresa + funcionário. Chamada pelo trigger `tr_vincular_agendamento_atendimento` (`atendimentos`, ao inserir ou mudar `paciente_id`/`ficha_sequencial`); falha não impede gravar a ficha |
 | `vincular_agendamentos_pendentes(unidade, inicio, fim)` | Liga os atendimentos do período ainda sem agendamento; chamada a cada sincronização (resultado ganha `vinculados`) |

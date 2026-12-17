@@ -33,14 +33,6 @@ async function lerRespostaJson(resposta: Response): Promise<unknown> {
     }
 }
 
-export function normalizarTextoRelatorio(texto: string): string {
-    return (texto || "")
-        .toLowerCase()
-        .normalize("NFD")
-        .replace(/[\u0300-\u036f]/g, "")
-        .trim();
-}
-
 export function parseAcionamentoToDate(str: string): Date {
     const [data, horario] = str.split(" ");
     const [dia, mes, ano] = data.split("/");

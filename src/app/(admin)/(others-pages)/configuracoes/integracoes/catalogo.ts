@@ -4,7 +4,9 @@
  * a tela e o quadro "Situação por módulo" saem desta lista.
  */
 
-export type Modulo = "recepcao" | "agendamentos" | "totem" | "aso"
+import { emailValido } from "@/lib/faltas-email"
+
+export type Modulo = "recepcao" | "agendamentos" | "totem" | "aso" | "faltas"
 
 export interface ModuloSoc {
     id: Modulo
@@ -17,6 +19,7 @@ export const MODULOS: ModuloSoc[] = [
     { id: "agendamentos", nome: "Agendamentos", descricao: "Sincronização da agenda, horários livres e ocupação." },
     { id: "totem", nome: "Totem", descricao: "Autoatendimento: cadastro, riscos e criação da ficha." },
     { id: "aso", nome: "Gestão de ASO", descricao: "ASOs, documentos do GED e envio por e-mail." },
+    { id: "faltas", nome: "E-mail de faltas", descricao: "Relatório de faltas enviado às empresas, em Relatórios > Agendamentos." },
 ]
 
 export interface ExportaDadosPadrao {
@@ -46,7 +49,7 @@ export const EXPORTA_DADOS_PADRAO: ExportaDadosPadrao[] = [
 
     { identificador: "empresas_ativas", nome: "Cadastro de Empresas (todas)", uso: "Empresas consultadas na busca automática de ASOs.", modulos: ["aso"] },
     { identificador: "documentos_ged", nome: "Documentos do GED (SOCGED)", uso: "ASOs e documentos de cada empresa, e o ASO anexado ao e-mail.", modulos: ["aso"] },
-    { identificador: "emails_empresa", nome: "E-mails da Empresa", uso: "Destinatários do envio do ASO e da pendência.", modulos: ["aso"] },
+    { identificador: "emails_empresa", nome: "E-mails da Empresa", uso: "Destinatários do ASO, da pendência e do relatório de faltas, conforme o perfil de contato.", modulos: ["aso", "faltas"] },
 ]
 
 export const PADRAO_POR_IDENTIFICADOR = new Map(EXPORTA_DADOS_PADRAO.map((e) => [e.identificador, e]))
@@ -91,6 +94,47 @@ export const OUTROS_WEBSERVICES: WebServicePadrao[] = [
     },
 ]
 
+export interface ParametroPadrao {
+    /** Chave em integracao_soc.parametros, lida pelos fluxos do n8n. */
+    chave: string
+    nome: string
+    dica: string
+    placeholder: string
+    tipo: "codigo" | "email"
+    modulo: Modulo
+    obrigatorio: boolean
+}
+
+/** Códigos do SOC e e-mails corporativos de cada módulo (gravados em integracao_soc.parametros). */
+export const PARAMETROS: ParametroPadrao[] = [
+    { chave: "ged_tipo_busca", nome: "SOCGED: ASOs pendentes", dica: "Pasta dos ASOs pendentes, lida na busca automática.", placeholder: "ex.: 13", tipo: "codigo", modulo: "aso", obrigatorio: true },
+    { chave: "ged_tipo_consulta", nome: "SOCGED: resultado de exames", dica: "Pasta dos resultados, comparada com os exames de cada funcionário.", placeholder: "ex.: 14", tipo: "codigo", modulo: "aso", obrigatorio: true },
+    { chave: "ged_tipo_assinado", nome: "SOCGED: ASOs assinados e/ou enviados", dica: "Pasta para onde o ASO vai ao ser assinado e de onde sai o anexo do e-mail.", placeholder: "ex.: 17", tipo: "codigo", modulo: "aso", obrigatorio: true },
+    { chave: "aso_email_perfil", nome: "Perfil de contato", dica: "Código do perfil, no SOC, dos contatos que recebem o ASO.", placeholder: "código do perfil", tipo: "codigo", modulo: "aso", obrigatorio: true },
+    { chave: "aso_email_remetente", nome: "E-mail remetente", dica: "Conta corporativa que envia o ASO e a pendência.", placeholder: "aso@empresa.com.br", tipo: "email", modulo: "aso", obrigatorio: true },
+    { chave: "aso_email_contato", nome: "E-mail para contato", dica: "Informado no texto do e-mail, para dúvidas.", placeholder: "contato@empresa.com.br", tipo: "email", modulo: "aso", obrigatorio: false },
+    { chave: "aso_email_copia", nome: "Cópia oculta", dica: "Recebe cópia de todos os envios. Separe com vírgula.", placeholder: "conta@gmail.com", tipo: "email", modulo: "aso", obrigatorio: false },
+
+    { chave: "faltas_email_perfil", nome: "Perfil de contato", dica: "Código do perfil de faturamento dos contatos no SOC.", placeholder: "código do perfil", tipo: "codigo", modulo: "faltas", obrigatorio: true },
+    { chave: "faltas_email_remetente", nome: "E-mail remetente", dica: "Conta corporativa que envia o relatório de faltas.", placeholder: "faturamento@empresa.com.br", tipo: "email", modulo: "faltas", obrigatorio: true },
+    { chave: "faltas_email_resposta", nome: "Responder para", dica: "Recebe as respostas das empresas. Vazio = remetente.", placeholder: "faturamento@empresa.com.br", tipo: "email", modulo: "faltas", obrigatorio: false },
+    { chave: "faltas_email_copia", nome: "Cópia oculta", dica: "Recebe cópia de todos os envios. Separe com vírgula.", placeholder: "conta@gmail.com", tipo: "email", modulo: "faltas", obrigatorio: false },
+]
+
+/** Mensagem do primeiro parâmetro preenchido com valor inválido; null = tudo certo. */
+export function erroNosParametros(valores: Record<string, string>): string | null {
+    for (const p of PARAMETROS) {
+        const valor = valores[p.chave]?.trim()
+        if (!valor) continue
+        const nomeModulo = MODULOS.find((m) => m.id === p.modulo)?.nome
+        if (p.tipo === "codigo" && !/^\d+$/.test(valor)) return `${nomeModulo}: "${p.nome}" deve ter só números.`
+        // Só a cópia aceita mais de um endereço.
+        const enderecos = p.chave.endsWith("_copia") ? valor.split(",").map((e) => e.trim()) : [valor]
+        if (p.tipo === "email" && !enderecos.every(emailValido)) return `${nomeModulo}: e-mail inválido em "${p.nome}".`
+    }
+    return null
+}
+
 /** Campos da configuração que um módulo pode exigir. */
 export type CampoConfig = "empresaPrincipal" | "codigoResponsavel" | "codigoUsuario" | "wsUsername" | "wsSenha" | "wsUrl" | "codigoAgenda"
 
@@ -110,6 +154,7 @@ const CAMPOS_DO_MODULO: Record<Modulo, CampoConfig[]> = {
     agendamentos: ["codigoAgenda"],
     totem: ["codigoResponsavel", "codigoUsuario"],
     aso: ["codigoResponsavel", "codigoUsuario"],
+    faltas: [],
 }
 
 export interface Preenchimento {
@@ -117,6 +162,7 @@ export interface Preenchimento {
     /** Identificadores com código, chave e ativos. */
     exportaDados: Set<string>
     webServices: Set<string>
+    parametros: Set<string>
 }
 
 /** Nomes do que falta preencher para o módulo funcionar. */
@@ -125,5 +171,6 @@ export function pendenciasDoModulo(modulo: Modulo, p: Preenchimento): string[] {
         ...[...CAMPOS_COMUNS, ...CAMPOS_DO_MODULO[modulo]].filter((c) => !p.campos[c]).map((c) => ROTULO_CAMPO[c]),
         ...OUTROS_WEBSERVICES.filter((w) => w.modulo === modulo && !p.webServices.has(w.identificador)).map((w) => `URL ${w.nome}`),
         ...EXPORTA_DADOS_PADRAO.filter((e) => e.modulos.includes(modulo) && !p.exportaDados.has(e.identificador)).map((e) => e.nome),
+        ...PARAMETROS.filter((x) => x.obrigatorio && x.modulo === modulo && !p.parametros.has(x.chave)).map((x) => x.nome),
     ]
 }
