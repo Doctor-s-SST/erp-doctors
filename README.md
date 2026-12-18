@@ -46,6 +46,7 @@ npx tsc --noEmit # validação TypeScript
 - [Módulo de filas](docs/filas.md)
 - [Distribuidor SSE](docs/distribuidor-sse.md) (tempo real) e [código do serviço](services/distribuidor-sse)
 - [Regras e fluxos de negócio](docs/fluxos-negocio.md)
+- [Consumo e financeiro do SIGA](docs/consumo-siga.md): planos, franquias, excedentes e de onde sai cada número
 - [Guia de manutenção](docs/manutencao.md)
 - [Atualização da documentação e do Swagger](docs/atualizacao-documentacao.md)
 

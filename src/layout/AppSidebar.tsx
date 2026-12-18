@@ -8,7 +8,7 @@ import {
   ChevronDownIcon,
   HorizontaLDots,
 } from "../icons/index";
-import { ChartNoAxesCombined, ChartPie, FileText, FolderKanban, MonitorCog, Settings } from 'lucide-react';
+import { ChartNoAxesCombined, ChartPie, FileText, FolderKanban, MonitorCog, Settings, Wallet } from 'lucide-react';
 import { supabase } from "@/lib/supabase";
 
 type NavItem = {
@@ -35,6 +35,12 @@ const navItems: NavItem[] = [
     icon: <ChartPie className="w-5 h-5" />,
     roles: ["admin"],
     path: "/dashboards/atendimento/"
+  },
+  {
+    name: "Consumo e Financeiro",
+    icon: <Wallet className="w-5 h-5" />,
+    roles: ["admin"],
+    path: "/dashboards/consumo"
   },
   {
     name: "Gestão de Filas",

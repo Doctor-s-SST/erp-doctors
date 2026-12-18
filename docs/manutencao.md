@@ -20,6 +20,7 @@
 | gestão de produtividade (antiga gestão de tempo) | `dashboards/atendimento/components/GestaoTempoDashboard.tsx`, `lib/gestao-tempo.ts`, `lib/exportar-gestao-tempo.ts`; meta no `components/kanban/KanbanExames.tsx` |
 | turno do dashboard (Dia todo, Manhã, Tarde) | `lib/turno.ts`; `dashboards/atendimento/page.tsx` (escolhe `get_dashboard_completo` ou `get_dashboard_completo_turno`) e filtros nas abas |
 | indicadores de agendamento | `dashboards/atendimento/components/AgendamentosDashboard.tsx`, `dashboards/atendimento/components/ProximosDias.tsx`, `lib/indicadores-agendamento.ts`, `lib/agenda-vagas.ts` (ver [agendamentos.md](agendamentos.md)) |
+| consumo e financeiro do SIGA | `dashboards/consumo/page.tsx`, `lib/contrato-siga.ts` (tabela de planos e cálculo), `lib/consumo-siga.ts` (consultas), migração `2026-12-18_contratos_siga.sql` (ver [consumo-siga.md](consumo-siga.md)) |
 | relatório de agendamentos | `sistema-filas/relatorios/agendamentos/`, `lib/relatorio-agendamentos.ts`, `lib/relatorio-agendamentos-excel.ts` |
 | filtros dos relatórios (atendimento, pendências e agendamentos) | `components/relatorios/FiltroMultiplo.tsx`, `lib/opcoes-filtro.ts` (opções conforme os outros filtros) e, nos de atendimento, `sistema-filas/shared/filtros-atendimento.ts` |
 | integrações (SOC) | `configuracoes/integracoes/` (lista de Exporta Dados e web services em `catalogo.ts`), funções `get_integracao_soc` e `salvar_integracao_soc` |
