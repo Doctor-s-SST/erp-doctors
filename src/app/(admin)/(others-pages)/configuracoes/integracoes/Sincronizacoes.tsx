@@ -27,7 +27,7 @@ export function Sincronizacoes({ sincronizacoes, onAtualizar }: { sincronizacoes
                 <div className="flex items-center justify-between">
                     <div>
                         <h2 className="text-[11px] font-black uppercase tracking-widest text-slate-500">Sincronização de agendamentos</h2>
-                        <p className="text-[11px] text-slate-500">Últimas execuções (a cada hora, das 7h às 17h, de segunda a sábado).</p>
+                        <p className="text-[11px] text-slate-500">Últimas execuções (a cada 30 minutos, das 7h às 17h30, de segunda a sábado).</p>
                     </div>
                     <Button variant="ghost" size="icon" onClick={onAtualizar} aria-label="Atualizar" className="h-8 w-8">
                         <RefreshCw className="w-4 h-4" />

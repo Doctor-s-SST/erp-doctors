@@ -28,9 +28,8 @@ A configuração é por unidade, em **Configurações > Integrações** (só adm
 | `aso_ficha` | ASO da Ficha | Recepção, totem | principal; `empresaTrabalho`, `listaSequencialFicha` |
 | `aso_exames` | ASO com Exames | Recepção, totem, ASO | **empresa cliente**; `funcionarioInicio` e `funcionarioFim` vazios, `pFuncionario` 1, `funcionario`, `dataInicio`, `dataFim`, `pDataIncAso` 3, `tpExame` 1 a 6 |
 | `empresa_por_codigo` | Cadastro de Empresas, uma empresa | Recepção, totem | principal; `empresafiltro`, `subgrupo`, `socnet`, `mostrarinativas` |
-| `agendados_agenda` | Agendados de uma agenda | Agendamentos | ver [agendamentos.md](agendamentos.md) |
-| `agendamentos_funcionario` | Agendamentos Futuros do Funcionário | Agendamentos | ver [agendamentos.md](agendamentos.md) |
-| `pedido_exame` | Pedido de Exame | Agendamentos, totem, ASO | ver [agendamentos.md](agendamentos.md); o fluxo de ASO usa outros parâmetros, e falta confirmar se o código é o mesmo |
+| `compromissos_agenda` | Listagem de compromissos de funcionários | Agendamentos | ver [agendamentos.md](agendamentos.md); substitui `agendados_agenda` e `agendamentos_funcionario`, que ficam em "Outros" até serem excluídos |
+| `pedido_exame` | Pedido de Exame | Agendamentos, totem, ASO | ver [agendamentos.md](agendamentos.md) (nos agendamentos, só completa o sequencial que a agenda não trouxer); o fluxo de ASO usa outros parâmetros, e falta confirmar se o código é o mesmo |
 | `horarios_livres` | Horários Livres da Agenda | Agendamentos | ver [agendamentos.md](agendamentos.md) |
 | `cadastro_funcionario_cpf`, `exames_funcionario`, `convocacao_exames`, `riscos_funcionario` | | Totem | ver [totem.md](totem.md) |
 | `empresas_ativas` | Cadastro de Empresas, todas (outro Exporta Dados) | ASO | principal; sem filtros |
