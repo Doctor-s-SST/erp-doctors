@@ -29,7 +29,7 @@ O web service não aceita requisições em paralelo (a integração pode ser des
 
 Arquivo para importar: [`docs/n8n/sincronizar_agendamentos_soc.json`](n8n/sincronizar_agendamentos_soc.json) (sem segredos: tudo vem do banco).
 
-1. Roda a cada hora, das 7h às 17h, de segunda a sábado (fuso de São Paulo), ou manualmente.
+1. Roda a cada 30 minutos, das 7h às 17h30, de segunda a sábado (fuso de São Paulo), ou manualmente.
 2. Nodes do Supabase leem `integracao_soc` (todas as unidades; a que estiver sem usuário Agenda ou sem o Exporta Dados `compromissos_agenda` ativo fica registrada como `falha_consulta` com o motivo, visível em Integrações) e `integracao_soc_exporta_dados` (ativos).
 3. Período: de hoje até **4 dias úteis à frente**, incluindo o fim de semana (constante `DIAS_UTEIS_A_FRENTE`). A agenda traz o horário também do dia corrente: quem é agendado para o próprio dia já chega com horário na execução seguinte.
 4. **Monta consultas iniciais** gera, por unidade, uma consulta à agenda do período e uma aos horários livres (30 dias terminando no fim do período, para completar o histórico) → **Loop consultas**.

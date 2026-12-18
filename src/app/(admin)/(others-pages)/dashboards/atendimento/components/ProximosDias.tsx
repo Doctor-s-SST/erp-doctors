@@ -33,7 +33,7 @@ export function ProximosDias({ unidadeId, turno }: { unidadeId: string; turno: T
                     {isFetching && <RefreshCcw className="h-3.5 w-3.5 animate-spin text-emerald-500" />}
                 </CardTitle>
                 <p className="text-[11px] text-gray-500">
-                    Hoje e os 4 próximos dias úteis, conforme a última sincronização com o SOC (a cada hora, das 7h às 17h). Não muda com o período escolhido acima.
+                    Hoje e os 4 próximos dias úteis, conforme a última sincronização com o SOC (a cada 30 minutos, das 7h às 17h30). Não muda com o período escolhido acima.
                 </p>
             </CardHeader>
             <CardContent className="p-3">
