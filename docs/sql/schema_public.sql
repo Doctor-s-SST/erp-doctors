@@ -7676,3 +7676,44 @@ REVOKE ALL ON FUNCTION public.get_modelos_email() FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.get_email_configuracao() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.salvar_email_configuracao(jsonb) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.get_modelos_email() TO authenticated;
+
+--
+-- Contrato do SIGA por cliente (migração 2026-12-18_contratos_siga.sql)
+--
+
+CREATE TABLE IF NOT EXISTS public.contratos_siga (
+    id uuid DEFAULT gen_random_uuid() NOT NULL PRIMARY KEY,
+    cliente text NOT NULL,
+    modalidade text DEFAULT 'combo' NOT NULL,
+    plano text DEFAULT 'essencial' NOT NULL,
+    inicio date,
+    paineis_em_uso integer,
+    valor_mensal numeric(10,2),
+    ativo boolean DEFAULT true NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT contratos_siga_modalidade_check CHECK (modalidade IN ('combo', 'filas', 'aso')),
+    CONSTRAINT contratos_siga_plano_check CHECK (plano IN ('essencial', 'plus', 'up')),
+    CONSTRAINT contratos_siga_paineis_em_uso_check CHECK (paineis_em_uso >= 0),
+    CONSTRAINT contratos_siga_valor_mensal_check CHECK (valor_mensal >= 0)
+);
+
+ALTER TABLE public.unidades
+    ADD COLUMN IF NOT EXISTS contrato_siga_id uuid REFERENCES public.contratos_siga(id) ON DELETE SET NULL;
+
+CREATE INDEX IF NOT EXISTS unidades_contrato_siga_id_idx ON public.unidades (contrato_siga_id);
+
+COMMENT ON TABLE public.contratos_siga IS 'Contrato do SIGA por cliente (Consumo e Financeiro). Franquias e excedentes vêm de src/lib/contrato-siga.ts.';
+COMMENT ON COLUMN public.contratos_siga.paineis_em_uso IS 'Painéis instalados; nulo = logins de papel painel ativos.';
+COMMENT ON COLUMN public.contratos_siga.valor_mensal IS 'Mensalidade negociada; nulo = valor da tabela do plano.';
+COMMENT ON COLUMN public.unidades.contrato_siga_id IS 'Contrato do SIGA que cobre a unidade.';
+
+ALTER TABLE public.contratos_siga ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.contratos_siga FROM anon, authenticated;
+GRANT SELECT ON public.contratos_siga TO authenticated;
+GRANT ALL ON public.contratos_siga TO service_role;
+
+-- Leitura só de admin; gravação só pelo SQL (sem política de escrita).
+DROP POLICY IF EXISTS contratos_siga_leitura_admin ON public.contratos_siga;
+CREATE POLICY contratos_siga_leitura_admin ON public.contratos_siga FOR SELECT TO authenticated
+    USING (public.check_is_admin());
