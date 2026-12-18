@@ -20,7 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { mensagemErroConfiguracao } from "../utils";
 import { CampoSegredo, envioDoSegredo, segredoDoBanco, segredoPreenchido, type Segredo } from "./CampoSegredo";
-import { EXPORTA_DADOS_PADRAO, MODULOS, OUTROS_WEBSERVICES, PADRAO_POR_IDENTIFICADOR, type Preenchimento } from "./catalogo";
+import { erroNosParametros, EXPORTA_DADOS_PADRAO, MODULOS, OUTROS_WEBSERVICES, PADRAO_POR_IDENTIFICADOR, PARAMETROS, type Preenchimento } from "./catalogo";
 import { LinhaExportaDadosForm, linhaVazia, ROTULO, type LinhaExportaDados } from "./LinhaExportaDados";
 import { formatarDataHora, Sincronizacoes, type Sincronizacao } from "./Sincronizacoes";
 import { SituacaoModulos } from "./SituacaoModulos";
@@ -38,6 +38,7 @@ interface ConfigSalva {
     ws_senha_final: string | null;
     codigo_usuario_agenda: string | null;
     codigo_medico_ficha: string | null;
+    parametros?: Record<string, string> | null;
     updated_at: string | null;
 }
 
@@ -67,6 +68,7 @@ export default function IntegracoesPage() {
     const [wsSenha, setWsSenha] = useState<Segredo>(segredoDoBanco(false, null));
     const [wsUrl, setWsUrl] = useState("");
     const [wsUrls, setWsUrls] = useState<Record<string, string>>({});
+    const [parametros, setParametros] = useState<Record<string, string>>({});
     const [codigoAgenda, setCodigoAgenda] = useState("");
     const [codigoMedico, setCodigoMedico] = useState("");
     const [atualizadoEm, setAtualizadoEm] = useState<string | null>(null);
@@ -88,6 +90,7 @@ export default function IntegracoesPage() {
             setWsSenha(segredoDoBanco(!!config?.ws_senha_definida, config?.ws_senha_final ?? null));
             setWsUrl(config?.ws_url ?? "");
             setWsUrls(config?.ws_urls ?? {});
+            setParametros(config?.parametros ?? {});
             setCodigoAgenda(config?.codigo_usuario_agenda ?? "");
             setCodigoMedico(config?.codigo_medico_ficha ?? "");
             setAtualizadoEm(config?.updated_at ?? null);
@@ -170,6 +173,12 @@ export default function IntegracoesPage() {
             identificadores.add(id);
         }
 
+        const erroParametro = erroNosParametros(parametros);
+        if (erroParametro) {
+            toast.error(erroParametro);
+            return;
+        }
+
         setSaving(true);
         try {
             const senha = envioDoSegredo(wsSenha);
@@ -185,6 +194,7 @@ export default function IntegracoesPage() {
                     ws_urls: wsUrls,
                     codigo_usuario_agenda: codigoAgenda,
                     codigo_medico_ficha: codigoMedico,
+                    parametros,
                 },
                 p_exporta_dados: enviar.map((l) => {
                     const id = l.identificador.trim().toLowerCase();
@@ -224,6 +234,7 @@ export default function IntegracoesPage() {
         },
         exportaDados: new Set(linhas.filter((l) => l.ativo && l.codigo.trim() && segredoPreenchido(l.chave)).map((l) => l.identificador)),
         webServices: new Set(OUTROS_WEBSERVICES.map((w) => w.identificador).filter((id) => wsUrls[id]?.trim())),
+        parametros: new Set(PARAMETROS.map((p) => p.chave).filter((chave) => parametros[chave]?.trim())),
     };
 
     const grupos = [
@@ -371,6 +382,35 @@ export default function IntegracoesPage() {
                         ))}
                     </CardContent>
                 </Card>
+
+                {/* CÓDIGOS E E-MAILS POR MÓDULO */}
+                <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+                    {MODULOS.map((m) => ({ ...m, campos: PARAMETROS.filter((p) => p.modulo === m.id) })).filter((m) => m.campos.length > 0).map((m) => (
+                        <Card key={m.id} className="border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 shadow-sm">
+                            <CardContent className="space-y-4 p-4 sm:p-6">
+                                <div>
+                                    <h2 className="text-[11px] font-black uppercase tracking-widest text-slate-500">{m.nome}: códigos e e-mails</h2>
+                                    <p className="text-[11px] text-slate-500">{m.descricao}</p>
+                                </div>
+                                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                    {m.campos.map((p) => (
+                                        <div key={p.chave}>
+                                            <label htmlFor={p.chave} className={ROTULO}>{p.nome}</label>
+                                            <Input
+                                                id={p.chave}
+                                                value={parametros[p.chave] ?? ""}
+                                                onChange={(e) => setParametros((atual) => ({ ...atual, [p.chave]: e.target.value }))}
+                                                placeholder={p.placeholder}
+                                                className="h-11"
+                                            />
+                                            <p className={DICA}>{p.dica}</p>
+                                        </div>
+                                    ))}
+                                </div>
+                            </CardContent>
+                        </Card>
+                    ))}
+                </div>
 
                 {/* OUTROS WEB SERVICES */}
                 <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">

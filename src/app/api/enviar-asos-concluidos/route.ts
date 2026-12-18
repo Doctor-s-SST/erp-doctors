@@ -2,12 +2,24 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAuthSession } from "@/lib/api-auth";
 import { createClient } from "@/lib/server-supabase";
 import { STATUS_QUE_PODEM_VOLTAR } from "@/lib/aso-assinatura";
+import { lerModelosEmail } from "@/lib/ler-modelos-email";
+import { emailsDeAso } from "@/lib/modelos-email";
 
 const PERFIS_QUE_VOLTAM_STATUS = ["admin", "operador", "recepcao"];
 
 /** `status: "error"` e `mensagem` fazem a tela mostrar o motivo da recusa. */
 const recusar = (mensagem: string, status: number) =>
   NextResponse.json({ status: "error", mensagem, error: mensagem }, { status });
+
+/** Textos de Configurações > E-mails. Sem eles, o fluxo usa o texto que já tem. */
+async function lerEmails() {
+  try {
+    return emailsDeAso(await lerModelosEmail(await createClient()));
+  } catch (error) {
+    console.error("Erro ao ler os modelos de e-mail de ASO:", error);
+    return {};
+  }
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -77,7 +89,7 @@ export async function POST(req: NextRequest) {
         "Content-Type": "application/json",
         "x-api-key": process.env.N8N_API_KEY!,
       },
-      body: JSON.stringify({ selecionados, jobId: jobIdSolicitado || undefined }),
+      body: JSON.stringify({ selecionados, jobId: jobIdSolicitado || undefined, emails: await lerEmails() }),
     });
 
     const respostaTexto = await n8nResponse.text();

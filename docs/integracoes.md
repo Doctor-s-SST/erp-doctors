@@ -10,6 +10,7 @@ A configuração é por unidade, em **Configurações > Integrações** (só adm
 |---|---|---|
 | `sincronizar_agendamentos_soc` | Agendamentos | sim |
 | `totem_soc` | Totem | sim |
+| `enviar_faltas_email` | E-mail de faltas | sim |
 | `importar_ficha_soc` | Recepção e totem | sim; validado com fichas reais em 16/12/2026. Em cada ambiente, vale quando `N8N_WEBHOOK_SEQUENCIAL_URL` aponta para ele |
 | `extracao_aso_sequencial` | Recepção e totem | não: substituído pelo de cima; manter até a troca na Netlify |
 | `busca_ged_asos` e `consulta_asos_ged` | Gestão de ASO | não |
@@ -33,10 +34,28 @@ A configuração é por unidade, em **Configurações > Integrações** (só adm
 | `horarios_livres` | Horários Livres da Agenda | Agendamentos | ver [agendamentos.md](agendamentos.md) |
 | `cadastro_funcionario_cpf`, `exames_funcionario`, `convocacao_exames`, `riscos_funcionario` | | Totem | ver [totem.md](totem.md) |
 | `empresas_ativas` | Cadastro de Empresas, todas (outro Exporta Dados) | ASO | principal; sem filtros |
-| `documentos_ged` | Documentos do GED | ASO | **empresa cliente**; `codigoTipoSocged` 13, 14 ou 17, conforme o fluxo |
-| `emails_empresa` | E-mails da Empresa | ASO | principal; `empresaTrabalho`, `codigoPerfil` 2 |
+| `documentos_ged` | Documentos do GED | ASO | **empresa cliente**; `codigoTipoSocged` 13 (ASOs pendentes), 14 (resultado de exames) ou 17 (ASOs assinados e/ou enviados) |
+| `emails_empresa` | E-mails da Empresa | ASO, e-mail de faltas | principal; `empresaTrabalho`, `codigoPerfil` (ASO: 2, fixo no fluxo; faltas: `faltas_email_perfil`). Usa `primeiroEmail` e `segundoEmail` de todos os contatos |
 
 Identificador novo não exige migração. Para o sistema usar mais um: incluir em `catalogo.ts`, ler pelo identificador no fluxo e acrescentar nesta tabela.
+
+## Códigos e e-mails por módulo
+
+Em `integracao_soc.parametros` (migração `2026-12-17_email_faltas.sql`), um card por módulo na tela. A lista vem de `PARAMETROS`, em `catalogo.ts`; parâmetro novo não exige migração. Não guardar segredos aqui: os valores voltam para a tela.
+
+| Chave | Uso | Hoje no fluxo | Lido pelo fluxo? |
+|---|---|---|---|
+| `ged_tipo_busca` | SOCGED: ASOs pendentes; lido por `busca_ged_asos` | 13 | não |
+| `ged_tipo_consulta` | SOCGED: pasta de resultado de exames; lida por `consulta_asos_ged` | 14 | não |
+| `ged_tipo_assinado` | SOCGED: pasta de ASOs assinados e/ou enviados; `altera_socged_asos` grava ao assinar e busca nela o anexo do e-mail | 17 | não |
+| `aso_email_perfil` | perfil dos contatos que recebem o ASO e a pendência | 2 | não |
+| `aso_email_remetente`, `aso_email_contato`, `aso_email_copia` | remetente, contato citado no texto e cópia oculta (hoje, uma conta Gmail) | fixos nos nodes | não |
+| `faltas_email_perfil` | perfil de faturamento dos contatos | — | sim |
+| `faltas_email_remetente`, `faltas_email_resposta`, `faltas_email_copia` | remetente, "responder para" (vazio = remetente) e cópia oculta | — | sim |
+
+Os de ASO ficam cadastrados para quando os fluxos forem refeitos: até lá, mudá-los na tela não muda o envio. A exceção é `aso_email_contato`, que o sistema usa em `{contato}` nos modelos de ASO ([emails.md](emails.md)).
+
+Textos, assinatura e servidor SMTP ficam em **Configurações > E-mails**.
 
 ## Outros web services
 
@@ -72,7 +91,7 @@ Os dois devolvem `{ dados_gerais, riscos, exames }`. Diferenças do novo:
 A Gestão de ASO ainda depende de valores fixos. Antes de implantar em outro cliente:
 
 - **Fluxos de ASO** (`busca_ged_asos`, `consulta_asos_ged`, `altera_socged_asos`, `download_ged`): ler Integrações e receber a unidade. As rotas `consulta-asos`, `enviar-asos-concluidos` e `download-documento-ged` ainda não a enviam.
-- **Sem campo na tela**: tipos de documento do GED (13, 14 e 17), perfil dos contatos de e-mail (2) e e-mail remetente. Incluir junto com os fluxos.
+- **Códigos e e-mails de ASO**: os campos já existem na tela (ver "Códigos e e-mails por módulo"), mas os fluxos ainda usam os valores fixos.
 - **Redis**: `soc:empresas:ativas`, `soc:empresas:09_15` e `soc:importacao:resultado` são chaves únicas. Com mais de uma unidade, uma sobrescreve a outra; precisam levar o id da unidade.
 - **`download_ged`**: há um rascunho no n8n diferente da versão publicada; conferir antes de publicar.
 - **Segredos nos nodes**: trocar por credencial do n8n ou por Integrações conforme cada fluxo for refeito.

@@ -22,7 +22,8 @@ As rotas chamam o n8n com o cabeçalho `x-api-key` (`N8N_API_KEY`). No n8n, o bl
 | `POST /api/indicadores-especialidades` | form data `dataInicio`, `dataFim`, `especialidades` | `jobId` | indicadores por especialidade |
 | `GET /api/consulta-relatorios?id=` | `jobId` | situação e resultado do job | `consultar_relatorio` |
 | `GET /api/consulta-asos` | sessão | última sincronização de ASOs | `consulta_asos_ged` (ramo webhook) |
-| `POST /api/enviar-asos-concluidos` | `{ selecionados, jobId }` | job concluído (200) ou em processamento (202) | `altera_socged_asos` |
+| `POST /api/faltas-email` | `{ acao: "destinatarios", codigoEmpresa }` ou `{ acao: "enviar", codigoEmpresa, inicio, fim, agendamentos, destinatarios, assunto, mensagem }`; perfis admin e operador; uma empresa por chamada | `{ destinatarios }`; `{ situacao: "enviado" }` (200) ou `"sem_confirmacao"` (202) | `enviar_faltas_email` ([agendamentos.md](agendamentos.md#enviar-faltas-por-e-mail)) |
+| `POST /api/enviar-asos-concluidos` | `{ selecionados, jobId }`; o servidor acrescenta `emails`, com os modelos de ASO da unidade ([emails.md](emails.md)) | job concluído (200) ou em processamento (202) | `altera_socged_asos` |
 | `POST /api/download-documento-ged` | `{ codigoGed, codigoEmpresa, codigoFuncionario }` | arquivo PDF | `download_ged` |
 | `POST /api/gerar-declaracao` | `{ item, unidade }` | arquivo PDF | geração local (Puppeteer) |
 | `POST /api/totem` | `{ acao: "consultar" \| "confirmar", cpf, preferencial }`; perfis admin e totem | situação do CPF e primeiro nome; ao confirmar, salas ou motivo (ver [totem.md](totem.md)) | `importar_ficha_soc` e `totem_soc` (ao confirmar) |

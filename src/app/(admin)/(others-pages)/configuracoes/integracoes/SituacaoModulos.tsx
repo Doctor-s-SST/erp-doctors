@@ -14,7 +14,7 @@ export function SituacaoModulos({ preenchimento }: { preenchimento: Preenchiment
                     <h2 className="text-[11px] font-black uppercase tracking-widest text-slate-500">Situação por módulo</h2>
                     <p className="text-[11px] text-slate-500">O que falta preencher para cada parte do sistema consultar o SOC nesta unidade. Não testa a conexão.</p>
                 </div>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
                     {MODULOS.map((m) => {
                         const pendencias = pendenciasDoModulo(m.id, preenchimento);
                         const completo = pendencias.length === 0;

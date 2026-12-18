@@ -134,10 +134,30 @@ Recortes: gráfico por dia com duas barras (horários disponíveis ao lado de co
 Menu **Relatórios > Agendamentos** (`/sistema-filas/relatorios/agendamentos`; mesmos perfis do relatório de atendimento) ou botão "Relatório analítico" do dashboard, que abre com o mesmo período. Código: `relatorios/agendamentos/`, `lib/relatorio-agendamentos.ts` e `lib/relatorio-agendamentos-excel.ts`.
 
 - **Padrão:** mesmo visual e uso do relatório de atendimento. Escolher o período e clicar em **Carregar Dados**; os demais filtros agem na hora sobre o que foi carregado. Pelo atalho do dashboard, já abre carregado.
-- **Filtros:** período (hoje, ontem, últimos 7, 15 ou 30 dias, próximos 7 dias ou personalizado), horário (manhã/tarde pelo horário agendado; sem horário, pela chegada), empresa e tipo de atendimento (tipo de compromisso do SOC), com várias escolhas, situação e busca por nome, código do funcionário, sequencial ou senha. Os índices seguem os filtros.
+- **Filtros:** período (hoje, ontem, últimos 7, 15 ou 30 dias, próximos 7 dias ou personalizado), horário (manhã/tarde pelo horário agendado; sem horário, pela chegada), empresa e tipo de atendimento (tipo de compromisso do SOC), com várias escolhas, situação e busca por nome, código do funcionário, sequencial ou senha. As listas de empresa e de tipo só trazem o que existe nos demais filtros (em Falta, só empresas com falta), e **Selecionar todas** marca o que está na lista, respeitando a busca dela. Os índices seguem os filtros.
 - **Situação:** Compareceu (atendimento vinculado), Falta (dia encerrado sem atendimento), Pendente (hoje ou dia futuro) e Cancelado / remarcado (saiu da agenda e não veio).
 - **Índices:** % comparecimento e % falta sobre compareceram + faltas; cancelados ficam fora dos agendados.
 - **Agrupar por:** sem agrupar, lista analítica (um agendamento por linha); ou resumo por empresa, tipo ou dia. Todas as colunas das tabelas são ordenáveis pelo cabeçalho; linhas sem chegada ou sem índice ficam no fim. Filtrar por situação restringe também os índices.
 - **Imprimir:** lista analítica ou o resumo agrupado que estiver na tela, na mesma ordem.
 - **Excel:** abas Analítico, Por empresa, Por tipo e Por dia, com os filtros aplicados.
 - Encaixes (atendimentos sem agendamento) não entram: estão no dashboard e no relatório de atendimento. CPF não é exibido nem exportado.
+
+### Enviar faltas por e-mail
+
+Botão **Enviar faltas por e-mail** do relatório, só para admin e operador. Usa as linhas em **Falta** dos filtros aplicados, agrupadas por empresa. Código: `relatorios/agendamentos/EnviarFaltas.tsx`, `lib/faltas-email.ts`, `lib/faltas-excel.ts`, rota `POST /api/faltas-email` e fluxo `enviar_faltas_email`.
+
+- **Destinatários:** ao abrir, busca no SOC os contatos de cada empresa, uma por vez (Exporta Dados `emails_empresa`, com o perfil de contato de faturamento de Integrações). Vale o critério do envio de ASO: primeiro e segundo e-mail de todos os contatos do perfil, sem repetir. Os endereços podem ser corrigidos na tela, só para aquele envio; empresa sem e-mail não pode ser selecionada até que um seja digitado.
+- **Envio:** para uma, várias ou todas as empresas, uma por vez, com a situação de cada uma na lista. "Todas" não inclui quem já tem falta do período comunicada; essas podem ser marcadas uma a uma.
+- **Texto:** começa pelo modelo e leva a assinatura de Configurações > E-mails ([emails.md](emails.md)). Assunto e mensagem editáveis, com prévia. `{empresa}`, `{periodo}` e `{quantidade}` são trocados pelos dados de cada empresa. O texto alterado vale enquanto a janela estiver aberta.
+- **Anexo:** Relatório Analítico de Faltas em Excel, só com as faltas da empresa (data, horário, funcionário, tipo de atendimento). Também pode ser baixado, por empresa ou completo. Não traz CPF nem valor de cobrança.
+- **Remetente, resposta e cópia oculta:** vêm de Integrações; o navegador não os envia.
+- **Conferência:** a rota relê as faltas no banco. Se alguma deixou de ser falta, recusa (409) e nada é enviado.
+- **Histórico:** `agendamentos_faltas_emails`, uma linha por envio, gravada **antes** de enviar; sem ela, não envia. Situações: `enviando`, `enviado`, `erro` (nada foi enviado) e `sem_confirmacao` (o n8n não respondeu: o e-mail pode ter saído; conferir na cópia oculta antes de reenviar). "Enviado" quer dizer aceito pelo servidor de e-mail; endereço inexistente volta para a caixa do remetente.
+
+Para ativar, nesta ordem:
+
+1. Rodar as migrações `2026-12-17_email_faltas.sql` e `2026-12-17_modelos_email.sql`.
+2. Publicar o sistema e, em Configurações > Integrações, preencher o card **E-mail de faltas** (perfil de contato de faturamento, remetente e, se quiser, resposta e cópia oculta) e o código e a chave de **E-mails da Empresa**.
+3. Importar `docs/n8n/enviar_faltas_email.json`; escolher as credenciais do Supabase (service_role), da Header Auth `x-api-key` e do SMTP; publicar. A conta SMTP precisa ter permissão para enviar com o remetente cadastrado.
+4. Definir `N8N_WEBHOOK_FALTAS_EMAIL_URL` (caminho `/webhook/faltas-email`) no ambiente local e na Netlify.
+5. Testar com uma empresa, trocando o destinatário por um endereço próprio.

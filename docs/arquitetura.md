@@ -76,6 +76,7 @@ As rotas `/api` recebem os dados, validam a sessão, impõem a unidade e chamam 
 | ASO | `consulta_asos_ged`, `altera_socged_asos`, `download_ged`, `identificar_exames` |
 | Agendados | `busca_ged_asos`, `limpa_asos_enviados_banco` |
 | Agendamentos do SOC | `sincronizar_agendamentos_soc` (agendado a cada hora, das 7h às 17h, de segunda a sábado; lê códigos e chaves de Configurações > Integrações e grava em `agendamentos_sincronizacoes`, cujo trigger atualiza `agendamentos` e `agenda_vagas`; ver [agendamentos.md](agendamentos.md)) |
+| E-mail de faltas | `enviar_faltas_email` (contatos da empresa no SOC e envio do relatório de faltas; lê Integrações; ver [agendamentos.md](agendamentos.md#enviar-faltas-por-e-mail) e [emails.md](emails.md)) |
 | Relatórios e indicadores | `relatorio_atendimento_geral_erp`, `relatorio_exames_pendentes`, `indicadores_mensais`, indicadores por especialidade |
 | Jobs | `consultar_relatorio` |
 

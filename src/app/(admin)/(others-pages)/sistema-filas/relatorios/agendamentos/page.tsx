@@ -13,6 +13,7 @@ import { Calendar1, CalendarCheck2, Loader2, Search, Table as TableIcon } from "
 import type { DateRange } from "react-day-picker"
 import { toast } from "sonner"
 
+import { FiltroMultiplo } from "@/components/relatorios/FiltroMultiplo"
 import { Button } from "@/components/ui/button"
 import { Calendar } from "@/components/ui/calendar"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
@@ -29,11 +30,13 @@ import {
     type ResumoRelatorio,
     type SituacaoComparecimento,
 } from "@/lib/relatorio-agendamentos"
+import { PERFIS_ENVIO_FALTAS } from "@/lib/faltas-email"
+import { opcoesFiltro } from "@/lib/opcoes-filtro"
 import { exportarRelatorioAgendamentos } from "@/lib/relatorio-agendamentos-excel"
 import { supabase } from "@/lib/supabase"
 import type { Turno } from "@/lib/turno"
 import { cn } from "@/lib/utils"
-import { FiltroMultiplo } from "./FiltroMultiplo"
+import { EnviarFaltas } from "./EnviarFaltas"
 import { ImprimirAgendamentos } from "./ImprimirAgendamentos"
 import { TabelaAnalitica, TabelaResumo, type ColunaOrdem, type ColunaResumo, type Ordem } from "./Tabelas"
 
@@ -114,19 +117,19 @@ function RelatorioAgendamentos() {
     /** null = ordem inicial: maior volume primeiro; por dia, a data. */
     const [ordemResumo, setOrdemResumo] = useState<Ordem<ColunaResumo> | null>(null)
     const [limite, setLimite] = useState(LINHAS_POR_VEZ)
-    const [unidade, setUnidade] = useState<{ id: string; logo: string } | null>(null)
+    const [unidade, setUnidade] = useState<{ id: string; logo: string; enviaFaltas: boolean } | null>(null)
 
     useEffect(() => {
         const carregarUnidade = async () => {
             const { data: { user } } = await supabase.auth.getUser()
             if (!user) return
-            const { data: perfil, error } = await supabase.from("profiles").select("unidade_id").eq("id", user.id).single()
+            const { data: perfil, error } = await supabase.from("profiles").select("unidade_id, role").eq("id", user.id).single()
             if (error || !perfil?.unidade_id) {
                 toast.error("Não foi possível identificar a unidade do usuário.")
                 return
             }
             const { data } = await supabase.from("unidades").select("logo_url").eq("id", perfil.unidade_id).single()
-            setUnidade({ id: perfil.unidade_id, logo: data?.logo_url ?? "" })
+            setUnidade({ id: perfil.unidade_id, logo: data?.logo_url ?? "", enviaFaltas: PERFIS_ENVIO_FALTAS.includes(perfil.role) })
         }
         void carregarUnidade()
     }, [])
@@ -163,15 +166,13 @@ function RelatorioAgendamentos() {
     }
 
     const opcoes = useMemo(() => {
-        const distintas = (par: (l: LinhaRelatorio) => [string, string]) =>
-            [...new Map((linhas ?? []).map(par))]
-                .map(([valor, rotulo]) => ({ valor, rotulo }))
-                .sort((a, b) => a.rotulo.localeCompare(b.rotulo, "pt-BR"))
+        const todas = linhas ?? []
+        const filtros = { empresas, tipos, situacoes: situacoes as SituacaoComparecimento[], busca, turno }
         return {
-            empresas: distintas((l) => [l.codigoEmpresa, l.empresa]),
-            tipos: distintas((l) => [l.tipo, l.tipoRotulo]),
+            empresas: opcoesFiltro(filtrarRelatorio(todas, { ...filtros, empresas: [] }), todas, empresas, (l) => [l.codigoEmpresa, l.empresa]),
+            tipos: opcoesFiltro(filtrarRelatorio(todas, { ...filtros, tipos: [] }), todas, tipos, (l) => [l.tipo, l.tipoRotulo]),
         }
-    }, [linhas])
+    }, [linhas, empresas, tipos, situacoes, busca, turno])
 
     const relatorio = useMemo(() => {
         const chave = chaveOrdem[ordem.coluna]
@@ -242,6 +243,15 @@ function RelatorioAgendamentos() {
                             total={total}
                             desabilitado={semDados}
                         />
+                        {unidade?.enviaFaltas && (
+                            <EnviarFaltas
+                                linhas={relatorio.linhas}
+                                inicio={carregado?.inicio ?? ""}
+                                fim={carregado?.fim ?? ""}
+                                unidadeId={unidade.id}
+                                desabilitado={semDados}
+                            />
+                        )}
                     </div>
                 </div>
 

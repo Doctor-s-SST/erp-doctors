@@ -1,0 +1,615 @@
+{
+  "name": "enviar_faltas_email",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## E-mail de faltas às empresas (lê Configurações > Integrações)\n\nChamado por `/api/faltas-email` (Relatórios > Agendamentos), uma empresa por vez.\n- `destinatarios`: contatos da empresa no SOC (Exporta Dados `emails_empresa`), no perfil de faturamento definido em Integrações.\n- `enviar`: envia o e-mail já montado pelo sistema, com o Excel de faltas.\n\n**Antes de publicar**\n1. **Integração SOC** e **Exporta Dados**: credencial do Supabase (service_role).\n2. **Webhook**: credencial Header Auth `x-api-key` (a mesma do `totem_soc`).\n3. **Envia e-mail**: credencial SMTP. A conta precisa ter permissão para enviar com o remetente cadastrado em Integrações.\n\nSem configuração, responde 422 com o que falta.",
+        "height": 420,
+        "width": 660
+      },
+      "id": "db4859df-4512-5d6d-bcd1-2879e55a449d",
+      "name": "Leia antes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -460
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "faltas-email",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "805c8156-c69a-53e2-a8af-c7e97a5a655b",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        200
+      ],
+      "webhookId": "f164811e-90c5-5a82-a507-19fed7a3cc21"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Pedido do servidor do sistema: { acao, unidade_id, codigo_empresa } ou\n// { acao, unidade_id, destinatarios, assunto, html, anexo: { nome, base64 } }.\nconst corpo = $json.body ?? {};\nconst acao = String(corpo.acao ?? '');\nconst unidade_id = String(corpo.unidade_id ?? '').trim();\nconst codigo_empresa = String(corpo.codigo_empresa ?? '').trim();\nlet erro_entrada = null;\nif (!/^[0-9a-f-]{36}$/i.test(unidade_id)) erro_entrada = 'Unidade não informada';\nelse if (acao === 'destinatarios') { if (!/^\\d+$/.test(codigo_empresa)) erro_entrada = 'Empresa não informada'; }\nelse if (acao === 'enviar') {\n    if (!Array.isArray(corpo.destinatarios) || !corpo.destinatarios.length) erro_entrada = 'Destinatários não informados';\n    else if (!corpo.assunto || !corpo.html || !corpo.anexo?.nome || !corpo.anexo?.base64) erro_entrada = 'E-mail incompleto';\n}\nelse erro_entrada = 'Ação inválida';\n// Unidade inválida vira um id que não existe: as leituras voltam vazias.\nreturn [{ json: { acao, codigo_empresa, unidade_id: erro_entrada ? '00000000-0000-0000-0000-000000000000' : unidade_id, erro_entrada } }];"
+      },
+      "id": "45e0ab21-3183-5d47-8a6d-d000609c2bf1",
+      "name": "Valida pedido",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "integracao_soc",
+        "returnAll": true,
+        "filterType": "string",
+        "filterString": "=unidade_id=eq.{{ $('Valida pedido').first().json.unidade_id }}"
+      },
+      "id": "eb9824ae-7a41-59ae-b48a-4142d49511fc",
+      "name": "Integração SOC",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        440,
+        200
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "8d4927bd-e880-50bc-8dae-83c7038a4b4b",
+              "leftValue": "={{ $('Valida pedido').first().json.acao === 'enviar' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "fa83e26f-ecf1-5893-8009-f3b0e14e9af2",
+      "name": "É envio?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        660,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Remetente, resposta e cópia vêm de Integrações; o resto, do sistema.\nconst pedido = $('Valida pedido').first().json;\nconst corpo = $('Webhook').first().json.body ?? {};\nconst config = $('Integração SOC').all().map((i) => i.json).find((c) => c && c.unidade_id === pedido.unidade_id) || {};\nconst p = config.parametros ?? {};\nconst remetente = String(p.faltas_email_remetente ?? '').trim();\nconst parar = (erro) => [{ json: { pronto: false, status: 422, resposta: { erro } } }];\nif (pedido.erro_entrada) return parar(pedido.erro_entrada);\nif (!remetente) return parar('E-mail remetente do e-mail de faltas não informado em Integrações');\nreturn [{\n    json: {\n        pronto: true,\n        remetente,\n        para: corpo.destinatarios.join(', '),\n        responder_para: String(p.faltas_email_resposta ?? '').trim() || remetente,\n        copia_oculta: String(p.faltas_email_copia ?? '').trim(),\n        assunto: corpo.assunto,\n        html: corpo.html,\n    },\n    binary: {\n        relatorio: {\n            data: corpo.anexo.base64,\n            fileName: corpo.anexo.nome,\n            mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',\n        },\n    },\n}];"
+      },
+      "id": "16966623-0f94-5b05-8f89-40fb8bdd1878",
+      "name": "Prepara e-mail",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "0fca6468-8cd4-5ca9-992f-6b61cb9f0073",
+              "leftValue": "={{ $json.pronto === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "2cc9066e-7bc4-590b-ab97-b836d876477a",
+      "name": "Pode enviar?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $json.remetente }}",
+        "toEmail": "={{ $json.para }}",
+        "subject": "={{ $json.assunto }}",
+        "emailFormat": "html",
+        "html": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false,
+          "fileAttachments": "relatorio",
+          "replyTo": "={{ $json.responder_para }}",
+          "bccEmail": "={{ $json.copia_oculta }}"
+        }
+      },
+      "id": "183268de-0112-53b3-a079-57001451407a",
+      "name": "Envia e-mail",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1320,
+        -160
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { status: 200, resposta: { ok: true } } }];"
+      },
+      "id": "254f2db1-480f-5120-b3ad-cb32495caaf3",
+      "name": "Enviado",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Recusa do servidor de e-mail: nada foi enviado.\nconst e = $input.first().json.error;\nconst motivo = String(e?.message ?? e ?? 'erro desconhecido').slice(0, 300);\nreturn [{ json: { status: 502, resposta: { erro: `E-mail não enviado: ${motivo}` } } }];"
+      },
+      "id": "53609b0d-7728-56a3-9e5d-c5387d058b8a",
+      "name": "Falha no envio",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "integracao_soc_exporta_dados",
+        "returnAll": true,
+        "filterType": "string",
+        "filterString": "=unidade_id=eq.{{ $('Valida pedido').first().json.unidade_id }}&identificador=eq.emails_empresa"
+      },
+      "id": "1f638249-d746-5707-af55-426cc8babd1b",
+      "name": "Exporta Dados",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        880,
+        300
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Uma consulta ao SOC (emails_empresa), repetida em falha de conexão.\n// \"estado\" guarda o que já foi lido; segredos vêm sempre dos nodes do Supabase.\nconst pedido = $('Valida pedido').first().json;\nconst config = $('Integração SOC').all().map((i) => i.json).find((c) => c && c.unidade_id === pedido.unidade_id) || {};\nconst ed = $('Exporta Dados').all().map((i) => i.json).find((e) => e && e.unidade_id === pedido.unidade_id && e.identificador === 'emails_empresa' && e.ativo !== false);\nconst estado = $runIndex === 0 ? { contatos: null, tentativas: 0, erro: pedido.erro_entrada, status: pedido.erro_entrada ? 422 : null } : $input.first().json.estado;\nconst perfil = String(config.parametros?.faltas_email_perfil ?? '').trim();\n\nconst fim = () => [{ json: { terminou: true, estado } }];\nconst parar = (erro) => { estado.erro = erro; estado.status = 422; return fim(); };\n\nif (estado.erro || estado.contatos) return fim();\nif (!config.empresa_principal) return parar('Empresa principal não informada em Integrações');\nif (!config.ws_url) return parar('URL do web service Exporta Dados não informada em Integrações');\nif (config.ws_security !== false && (!config.ws_username || !config.ws_senha)) return parar('Informe o username e a chave de acesso em Integrações');\nif (!perfil) return parar('Perfil de contato do e-mail de faltas não informado em Integrações');\nif (!ed || !ed.codigo || !ed.chave) return parar('Exporta Dados \"E-mails da Empresa\" sem código ou chave (ou inativo) em Integrações');\n\nreturn [{ json: {\n    terminou: false,\n    estado,\n    consulta: { id: 'emails_empresa', parametros: { empresa: String(config.empresa_principal).trim(), empresaTrabalho: pedido.codigo_empresa, codigoPerfil: perfil } },\n    ed_codigo: String(ed.codigo).trim(),\n    ed_chave: String(ed.chave).trim(),\n    ws_url: String(config.ws_url).trim(),\n    ws_username: config.ws_username,\n    ws_senha: config.ws_senha,\n    ws_security: config.ws_security,\n} }];"
+      },
+      "id": "62b51baf-1b8e-5d94-a289-d18c6339d462",
+      "name": "Próxima consulta",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "82f4ee54-29b6-5082-8b41-714868cd4242",
+              "leftValue": "={{ $json.terminou === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "842da572-c776-5534-8cb7-6a9e36dc998e",
+      "name": "Terminou?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Mesmo critério do envio de ASO: primeiro e segundo e-mail de todos os\n// contatos do perfil, sem repetir. Sem contato, devolve lista vazia.\nconst { estado } = $input.first().json;\nif (estado.erro) return [{ json: { status: estado.status || 502, resposta: { erro: estado.erro } } }];\nconst emails = estado.contatos\n    .flatMap((c) => [c?.primeiroEmail, c?.segundoEmail])\n    .flatMap((e) => String(e ?? '').split(/[\\s,;]+/))\n    .filter(Boolean);\nconst destinatarios = [...new Map(emails.map((e) => [e.toLowerCase(), e])).values()];\nreturn [{ json: { status: 200, resposta: { destinatarios } } }];"
+      },
+      "id": "6acafc89-c5c7-54ef-b276-12badcccedc8",
+      "name": "Monta destinatários",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Dados do WS-Security, gerados logo antes de cada chamada (o timestamp vale 1 minuto).\n// PasswordDigest = Base64(SHA1(nonce + created + chave de acesso)); o SHA1 é feito\n// no node Crypto a seguir, a partir do binário digestInput.\nreturn $input.all().map((item) => {\n    const j = item.json;\n\n    const nonceBytes = Buffer.from(Array.from({ length: 16 }, () => Math.floor(Math.random() * 256)));\n    const agora = new Date();\n    const tokenCreated = agora.toISOString();\n    const timestampCreated = tokenCreated.replace(/\\.\\d{3}Z$/, 'Z');\n    const expires = new Date(agora.getTime() + 60000).toISOString().replace(/\\.\\d{3}Z$/, 'Z');\n    const wsId = Math.random().toString(36).substring(2, 18).toUpperCase();\n\n    const digestInput = Buffer.concat([\n        nonceBytes,\n        Buffer.from(tokenCreated, 'utf8'),\n        Buffer.from(String(j.ws_senha ?? '').trim(), 'utf8'),\n    ]);\n\n    return {\n        json: {\n            ...j,\n            nonce: nonceBytes.toString('base64'),\n            tokenCreated,\n            timestampCreated,\n            expires,\n            wsId,\n        },\n        binary: {\n            digestInput: {\n                data: digestInput.toString('base64'),\n                mimeType: 'application/octet-stream',\n                fileName: 'digest-input.bin',\n            },\n        },\n    };\n});\n"
+      },
+      "id": "0e8df7c3-e0a6-53b4-b40b-17b1677deecd",
+      "name": "Prepara segurança",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "binaryData": true,
+        "binaryPropertyName": "digestInput",
+        "type": "SHA1",
+        "encoding": "base64"
+      },
+      "id": "2bf37bdd-e3c5-57ce-bf3f-ee8784e3d544",
+      "name": "Crypto",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Envelope SOAP do Exporta Dados com WS-Security. Segredos não seguem adiante.\nconst escaparXml = (t) => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst cabecalhoWsSecurity = (meta, passwordDigest, nonce, tokenCreated, timestampCreated, expires, wsId) => meta.ws_security === false\n    ? '<soapenv:Header/>'\n    : '<soapenv:Header>'\n        + '<wsse:Security soapenv:mustUnderstand=\"1\" xmlns:wsse=\"http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd\" xmlns:wsu=\"http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-utility-1.0.xsd\">'\n        + `<wsu:Timestamp wsu:Id=\"TS-${wsId}\"><wsu:Created>${timestampCreated}</wsu:Created><wsu:Expires>${expires}</wsu:Expires></wsu:Timestamp>`\n        + `<wsse:UsernameToken wsu:Id=\"UsernameToken-${wsId}\">`\n        + `<wsse:Username>${escaparXml(String(meta.ws_username ?? '').trim())}</wsse:Username>`\n        + `<wsse:Password Type=\"http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-username-token-profile-1.0#PasswordDigest\">${passwordDigest}</wsse:Password>`\n        + `<wsse:Nonce EncodingType=\"http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-soap-message-security-1.0#Base64Binary\">${nonce}</wsse:Nonce>`\n        + `<wsu:Created>${tokenCreated}</wsu:Created>`\n        + '</wsse:UsernameToken></wsse:Security></soapenv:Header>';\n\nconst { ws_senha, ed_codigo, ed_chave, nonce, tokenCreated, timestampCreated, expires, wsId, data: passwordDigest, ...meta } = $input.first().json;\nconst { empresa, ...especificos } = meta.consulta.parametros;\nconst parametros = JSON.stringify({ empresa, codigo: ed_codigo, chave: ed_chave, tipoSaida: 'json', ...especificos });\n\nconst soapXml = '<soapenv:Envelope xmlns:soapenv=\"http://schemas.xmlsoap.org/soap/envelope/\" xmlns:ser=\"http://services.soc.age.com/\">'\n    + cabecalhoWsSecurity(meta, passwordDigest, nonce, tokenCreated, timestampCreated, expires, wsId)\n    + `<soapenv:Body><ser:exportaDadosWs><arg0><parametros>${escaparXml(parametros)}</parametros></arg0></ser:exportaDadosWs></soapenv:Body></soapenv:Envelope>`;\n\nreturn [{ json: { estado: meta.estado, identificador: meta.consulta.id, ws_url: meta.ws_url, soapXml } }];"
+      },
+      "id": "afa40495-4b5b-5f09-acb1-516c05c312be",
+      "name": "Monta SOAP",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1980,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.ws_url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "text/xml;charset=UTF-8"
+            },
+            {
+              "name": "SOAPAction",
+              "value": "\"\""
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "text/xml",
+        "body": "={{ $json.soapXml }}",
+        "options": {}
+      },
+      "id": "dfd33b50-d0db-59c9-904d-864bc5d0960f",
+      "name": "WS Exporta Dados",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        2200,
+        400
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Lê a resposta e guarda em estado.contatos. Falha de rede ou do\n// SOAP tenta de novo até 3 vezes, com assinatura nova (volta ao Prepara segurança).\nconst { estado } = $('Monta SOAP').first().json;\nconst desescapar = (t) => String(t ?? '')\n    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '\"').replace(/&apos;/g, \"'\")\n    .replace(/&#(\\d+);/g, (_, n) => String.fromCharCode(Number(n)))\n    .replace(/&amp;/g, '&');\nconst tag = (xml, nome) => {\n    const m = xml.match(new RegExp(`<(?:[\\\\w-]+:)?${nome}>([\\\\s\\\\S]*?)</(?:[\\\\w-]+:)?${nome}>`));\n    if (!m) return null;\n    const cdata = m[1].match(/^<!\\[CDATA\\[([\\s\\S]*)\\]\\]>$/);\n    return cdata ? cdata[1] : desescapar(m[1]);\n};\nconst seguir = () => [{ json: { estado } }];\nconst falhar = (motivo) => {\n    estado.tentativas++;\n    if (estado.tentativas >= 3) { estado.erro = `SOC: ${motivo}`; estado.status = 502; }\n    return seguir();\n};\n\nconst resposta = $input.first().json;\nif (resposta.error) return falhar(String(resposta.error.message ?? resposta.error.description ?? 'sem resposta'));\nconst xml = resposta.data ?? resposta.body ?? resposta;\nif (typeof xml !== 'string') return falhar('resposta em formato inesperado');\nconst falhaSoap = tag(xml, 'faultstring');\nif (falhaSoap) return falhar(falhaSoap);\n\nestado.tentativas = 0;\nif (String(tag(xml, 'erro') ?? '').trim() === 'true') {\n    estado.erro = `SOC: ${tag(xml, 'mensagemErro') || 'erro no Exporta Dados'}`;\n    estado.status = 502;\n    return seguir();\n}\ntry {\n    const dados = JSON.parse((tag(xml, 'retorno') ?? '').trim() || '[]');\n    estado.contatos = (Array.isArray(dados) ? dados : [dados]).filter(Boolean);\n} catch (e) {\n    return falhar(`resposta inválida (${e.message})`);\n}\nreturn seguir();"
+      },
+      "id": "47ee04b5-71fc-59e6-a4c5-c3c97743ee55",
+      "name": "Interpreta resposta",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2420,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.resposta) }}",
+        "options": {
+          "responseCode": "={{ $json.status }}"
+        }
+      },
+      "id": "fa30d371-8ef2-5828-9314-25f8fce47dce",
+      "name": "Responder",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1900,
+        -60
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Valida pedido",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valida pedido": {
+      "main": [
+        [
+          {
+            "node": "Integração SOC",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Integração SOC": {
+      "main": [
+        [
+          {
+            "node": "É envio?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "É envio?": {
+      "main": [
+        [
+          {
+            "node": "Prepara e-mail",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Exporta Dados",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepara e-mail": {
+      "main": [
+        [
+          {
+            "node": "Pode enviar?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pode enviar?": {
+      "main": [
+        [
+          {
+            "node": "Envia e-mail",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Envia e-mail": {
+      "main": [
+        [
+          {
+            "node": "Enviado",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Falha no envio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviado": {
+      "main": [
+        [
+          {
+            "node": "Responder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Falha no envio": {
+      "main": [
+        [
+          {
+            "node": "Responder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Exporta Dados": {
+      "main": [
+        [
+          {
+            "node": "Próxima consulta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Próxima consulta": {
+      "main": [
+        [
+          {
+            "node": "Terminou?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Terminou?": {
+      "main": [
+        [
+          {
+            "node": "Monta destinatários",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepara segurança",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Monta destinatários": {
+      "main": [
+        [
+          {
+            "node": "Responder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepara segurança": {
+      "main": [
+        [
+          {
+            "node": "Crypto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Crypto": {
+      "main": [
+        [
+          {
+            "node": "Monta SOAP",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Monta SOAP": {
+      "main": [
+        [
+          {
+            "node": "WS Exporta Dados",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "WS Exporta Dados": {
+      "main": [
+        [
+          {
+            "node": "Interpreta resposta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Interpreta resposta": {
+      "main": [
+        [
+          {
+            "node": "Próxima consulta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Sao_Paulo"
+  },
+  "pinData": {}
+}
