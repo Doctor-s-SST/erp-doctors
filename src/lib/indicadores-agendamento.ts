@@ -7,7 +7,7 @@
  * Tudo no fuso de São Paulo. Filtro de turno (manhã/tarde) em lib/turno.ts.
  */
 
-import { carregarVagas, livresNoTurno, type VagasDia } from "@/lib/agenda-vagas"
+import { carregarVagas, livresNoTurno, reservadosNoTurno, type VagasDia } from "@/lib/agenda-vagas"
 import { supabase } from "@/lib/supabase"
 import { hojeSaoPaulo, minutosAgoraSaoPaulo, minutosDoHorario, rotuloTipoCompromisso } from "@/lib/agendamentos"
 import { HORA_CORTE_TURNO, horaSaoPaulo, horarioNoTurno, instanteNoTurno, type Turno } from "@/lib/turno"
@@ -134,7 +134,7 @@ export interface LinhaDia extends ContagemComparecimento {
     atendimentos: number
     /** Agendados que continuam na agenda do SOC (ocupam vaga). */
     ocupadas: number
-    /** Vagas oferecidas: livres + ocupadas (null = dia sem consulta de vagas). */
+    /** Vagas oferecidas: livres + ocupadas + reservadas (null = dia sem consulta de vagas). */
     capacidade: number | null
 }
 
@@ -262,8 +262,9 @@ export function calcularIndicadoresAgendamento(
         const minutosHorario = minutosDoHorario(a.horario)
         if (!veio && a.data === hoje && minutosHorario !== null && minutosHorario + TOLERANCIA_PONTUALIDADE_MIN < minutosAgora) atrasadosHoje++
 
-        // Agendado no próprio dia: o ED2 (horário) não traz o dia corrente, então fica sem horário.
-        if (!a.horario && (!a.primeira_sincronizacao_em || dataSaoPaulo(a.primeira_sincronizacao_em) >= a.data)) agendadosNoDia++
+        // Agendado no próprio dia: apareceu na agenda pela primeira vez na data do agendamento.
+        // Registro sem a primeira sincronização (antigo): conta se ficou sem horário, como antes.
+        if (a.primeira_sincronizacao_em ? dataSaoPaulo(a.primeira_sincronizacao_em) >= a.data : !a.horario) agendadosNoDia++
 
         const minutosAgendado = minutosDoHorario(a.horario)
         if (minutosAgendado !== null) {
@@ -294,11 +295,12 @@ export function calcularIndicadoresAgendamento(
         chegadasPorHora.set(hora, (chegadasPorHora.get(hora) ?? 0) + 1)
     }
 
-    // Capacidade: o SOC só informa as vagas livres; somam-se as ocupadas.
+    // Capacidade: o SOC só informa as vagas livres; somam-se as ocupadas (agendados e
+    // horários reservados sem agendado próprio).
     const agenda = { capacidade: null as number | null, livres: 0, ocupadas: 0, adesao: null as number | null, dias: 0, diasSemVagas: 0 }
     for (const v of dados.vagas) {
         const livres = livresNoTurno(v, turno)
-        const ocupadas = dias.get(v.data)?.ocupadas ?? 0
+        const ocupadas = (dias.get(v.data)?.ocupadas ?? 0) + reservadosNoTurno(v, turno)
         if (!livres && !ocupadas) continue // sem agenda no dia (ex.: domingo)
         dia(v.data).capacidade = livres + ocupadas
         agenda.capacidade = (agenda.capacidade ?? 0) + livres + ocupadas

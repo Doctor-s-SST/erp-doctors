@@ -70,7 +70,8 @@ function Dia({ dia, hoje }: { dia: OcupacaoDia; hoje: boolean }) {
                     "Sem agendados e sem horários livres no SOC"
                 ) : (
                     <>
-                        <b>{dia.ocupadas}</b> agendados
+                        <b>{dia.ocupadas - dia.reservados}</b> agendados
+                        {dia.reservados > 0 && <> + <b>{dia.reservados}</b> reservados</>}
                         {dia.capacidade === null
                             ? " · sem consulta de vagas"
                             : <> de <b>{dia.capacidade}</b> · {dia.livres === 0 ? <b>agenda cheia</b> : <><b>{dia.livres}</b> livres</>}</>}

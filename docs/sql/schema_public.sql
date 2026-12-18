@@ -5937,7 +5937,7 @@ CREATE TABLE IF NOT EXISTS public.integracao_soc_exporta_dados (
 );
 
 COMMENT ON TABLE public.integracao_soc_exporta_dados IS 'Código e chave de cada Exporta Dados do SOC por unidade. Os fluxos do n8n buscam pelo identificador.';
-COMMENT ON COLUMN public.integracao_soc_exporta_dados.identificador IS 'Nome técnico usado pelos fluxos (ex.: agendados_agenda, agendamentos_funcionario, pedido_exame).';
+COMMENT ON COLUMN public.integracao_soc_exporta_dados.identificador IS 'Nome técnico usado pelos fluxos (ex.: compromissos_agenda, horarios_livres, pedido_exame).';
 COMMENT ON COLUMN public.integracao_soc_exporta_dados.chave IS 'Chave do Exporta Dados. Segredo: não é devolvida ao navegador.';
 
 -- Sem acesso direto para usuários: só pelas funções abaixo e pelo service_role.
@@ -6479,7 +6479,7 @@ BEGIN
             NEW.erro := SQLERRM;
         END;
 
-        -- Vagas livres: uma falha aqui não desfaz os agendamentos já gravados.
+        -- Vagas livres e reservados: uma falha aqui não desfaz os agendamentos já gravados.
         IF NEW.situacao = 'ok' AND v_vagas IS NOT NULL AND jsonb_typeof(v_vagas) <> 'null' THEN
             BEGIN
                 IF jsonb_typeof(v_vagas) = 'string' THEN
@@ -6489,7 +6489,8 @@ BEGIN
                     NEW.unidade_id,
                     (v_vagas->>'inicio')::date,
                     (v_vagas->>'fim')::date,
-                    v_vagas->'itens'
+                    v_vagas->'itens',
+                    v_vagas->'reservados'
                 );
                 NEW.resultado := NEW.resultado || jsonb_build_object('dias_com_vagas', v_dias_vagas);
             EXCEPTION WHEN OTHERS THEN
@@ -7324,11 +7325,15 @@ CREATE TABLE IF NOT EXISTS public.agenda_vagas (
     data date NOT NULL,
     vagas_livres integer DEFAULT 0 NOT NULL,
     por_horario jsonb DEFAULT '{}'::jsonb NOT NULL,
+    reservados integer DEFAULT 0 NOT NULL,
+    reservados_por_horario jsonb DEFAULT '{}'::jsonb NOT NULL,
     sincronizado_em timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT agenda_vagas_pkey PRIMARY KEY (unidade_id, data)
 );
 
-COMMENT ON TABLE public.agenda_vagas IS 'Horários livres da agenda do SOC por dia (sincronizados pelo n8n). Capacidade do dia = vagas livres + agendados que continuam na agenda.';
+COMMENT ON TABLE public.agenda_vagas IS 'Horários livres e reservados da agenda do SOC por dia (sincronizados pelo n8n). Capacidade do dia = vagas livres + reservados + agendados que continuam na agenda.';
+COMMENT ON COLUMN public.agenda_vagas.reservados IS 'Horários ocupados sem agendado próprio (reserva sem funcionário ou segundo horário do mesmo funcionário), na última sincronização do dia.';
+COMMENT ON COLUMN public.agenda_vagas.reservados_por_horario IS 'Reservados por horário, ex.: {"08:30": 1, "09:40": 2}.';
 COMMENT ON COLUMN public.agenda_vagas.vagas_livres IS 'Total de vagas livres na última sincronização do dia. Zero = agenda cheia ou sem grade.';
 COMMENT ON COLUMN public.agenda_vagas.por_horario IS 'Vagas livres por horário, ex.: {"13:40": 1, "15:10": 3}.';
 
@@ -7345,15 +7350,18 @@ GRANT ALL ON public.agenda_vagas TO service_role;
 
 -- 2. Gravação ---------------------------------------------------------------------
 -- p_vagas: [{ data, horario, quantidade }]
--- De hoje em diante: grava todos os dias do período (sem vaga = zero).
 -- Dias passados: só completa os que faltam (histórico) e que têm agendados
 -- sincronizados, a partir do primeiro dia devolvido pelo SOC. Dia sem vaga livre
 -- fica com zero (agenda cheia). O que já foi gravado no próprio dia não muda.
+-- p_reservados: [{ data, horario, quantidade }] ou nulo (fluxo antigo: não mexe nos
+-- reservados). De hoje em diante, os dias do período ficam com o que veio (sem
+-- reservado = zero); dias passados não mudam.
 CREATE OR REPLACE FUNCTION public.sincronizar_vagas_agenda(
     p_unidade_id uuid,
     p_data_inicio date,
     p_data_fim date,
-    p_vagas jsonb
+    p_vagas jsonb,
+    p_reservados jsonb DEFAULT NULL
 ) RETURNS integer
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path = public
@@ -7367,6 +7375,9 @@ BEGIN
     END IF;
     IF p_vagas IS NULL OR jsonb_typeof(p_vagas) <> 'array' THEN
         RAISE EXCEPTION 'Lista de vagas inválida';
+    END IF;
+    IF p_reservados IS NOT NULL AND jsonb_typeof(p_reservados) NOT IN ('array', 'null') THEN
+        RAISE EXCEPTION 'Lista de reservados inválida';
     END IF;
 
     WITH itens AS (
@@ -7382,14 +7393,30 @@ BEGIN
         FROM itens
         GROUP BY data
     ),
+    reservas AS (
+        SELECT x.data, to_char(x.horario, 'HH24:MI') AS horario, sum(x.quantidade)::integer AS quantidade
+        FROM jsonb_to_recordset(CASE WHEN jsonb_typeof(p_reservados) = 'array' THEN p_reservados ELSE '[]'::jsonb END)
+            AS x(data date, horario time, quantidade integer)
+        WHERE x.data BETWEEN p_data_inicio AND p_data_fim
+          AND x.horario IS NOT NULL
+          AND x.quantidade > 0
+        GROUP BY 1, 2
+    ),
+    reservas_por_dia AS (
+        SELECT data, sum(quantidade)::integer AS total, jsonb_object_agg(horario, quantidade) AS por_horario
+        FROM reservas
+        GROUP BY data
+    ),
     gravados AS (
-        INSERT INTO public.agenda_vagas AS v (unidade_id, data, vagas_livres, por_horario)
-        SELECT p_unidade_id, d.dia, COALESCE(p.total, 0), COALESCE(p.por_horario, '{}'::jsonb)
+        INSERT INTO public.agenda_vagas AS v (unidade_id, data, vagas_livres, por_horario, reservados, reservados_por_horario)
+        SELECT p_unidade_id, d.dia, COALESCE(p.total, 0), COALESCE(p.por_horario, '{}'::jsonb),
+               COALESCE(r.total, 0), COALESCE(r.por_horario, '{}'::jsonb)
         FROM (
             SELECT g::date AS dia
             FROM generate_series(p_data_inicio::timestamp, p_data_fim::timestamp, interval '1 day') AS g
         ) d
         LEFT JOIN por_dia p ON p.data = d.dia
+        LEFT JOIN reservas_por_dia r ON r.data = d.dia
         WHERE d.dia >= v_hoje
            OR (
                d.dia >= (SELECT min(data) FROM por_dia)
@@ -7401,6 +7428,8 @@ BEGIN
         ON CONFLICT (unidade_id, data) DO UPDATE SET
             vagas_livres = EXCLUDED.vagas_livres,
             por_horario = EXCLUDED.por_horario,
+            reservados = CASE WHEN p_reservados IS NULL THEN v.reservados ELSE EXCLUDED.reservados END,
+            reservados_por_horario = CASE WHEN p_reservados IS NULL THEN v.reservados_por_horario ELSE EXCLUDED.reservados_por_horario END,
             sincronizado_em = now()
         WHERE v.data >= v_hoje
         RETURNING 1
@@ -7411,15 +7440,15 @@ BEGIN
 END;
 $$;
 
-COMMENT ON FUNCTION public.sincronizar_vagas_agenda(uuid, date, date, jsonb) IS 'Grava as vagas livres da agenda do SOC por dia (chamada pelo trigger de agendamentos_sincronizacoes); devolve os dias gravados.';
+COMMENT ON FUNCTION public.sincronizar_vagas_agenda(uuid, date, date, jsonb, jsonb) IS 'Grava as vagas livres e os horários reservados da agenda do SOC por dia (chamada pelo trigger de agendamentos_sincronizacoes); devolve os dias gravados.';
 
-REVOKE ALL ON FUNCTION public.sincronizar_vagas_agenda(uuid, date, date, jsonb) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.sincronizar_vagas_agenda(uuid, date, date, jsonb) TO service_role;
+REVOKE ALL ON FUNCTION public.sincronizar_vagas_agenda(uuid, date, date, jsonb, jsonb) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.sincronizar_vagas_agenda(uuid, date, date, jsonb, jsonb) TO service_role;
 
 -- 3. Entrada do n8n ---------------------------------------------------------------
 ALTER TABLE public.agendamentos_sincronizacoes ADD COLUMN IF NOT EXISTS vagas jsonb;
 
-COMMENT ON COLUMN public.agendamentos_sincronizacoes.vagas IS 'Vagas livres recebidas do n8n: { inicio, fim, itens: [{ data, horario, quantidade }] }. Processado pelo trigger e descartado.';
+COMMENT ON COLUMN public.agendamentos_sincronizacoes.vagas IS 'Vagas livres e reservados recebidos do n8n: { inicio, fim, itens: [{ data, horario, quantidade }], reservados: [...] }. Processado pelo trigger e descartado.';
 
 --
 -- E-mail de faltas às empresas (migração 2026-12-17_email_faltas.sql)

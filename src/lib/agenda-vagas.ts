@@ -1,7 +1,8 @@
 /**
  * Capacidade da agenda do SOC (tabela `agenda_vagas`, sincronizada pelo n8n).
  * O SOC só informa os horários livres: capacidade = vagas livres + ocupadas
- * (agendados que continuam na agenda). Ver docs/agendamentos.md.
+ * (agendados que continuam na agenda + horários reservados sem agendado próprio).
+ * Ver docs/agendamentos.md.
  */
 
 import { supabase } from "@/lib/supabase"
@@ -13,13 +14,18 @@ export interface VagasDia {
     vagas_livres: number
     /** Vagas livres por horário: { "13:40": 1 }. */
     por_horario: Record<string, number> | null
+    /** Horários ocupados sem agendado próprio, por horário (reserva sem funcionário ou segundo horário). */
+    reservados_por_horario?: Record<string, number> | null
 }
 
 export interface OcupacaoDia {
     data: string
     /** Vagas oferecidas (null = dia ainda não consultado no SOC). */
     capacidade: number | null
+    /** Agendados mais reservados. */
     ocupadas: number
+    /** Horários reservados sem agendado próprio (já incluídos em ocupadas). */
+    reservados: number
     livres: number | null
     /** Ocupadas ÷ capacidade (null sem capacidade). */
     taxa: number | null
@@ -30,20 +36,23 @@ const TAMANHO_PAGINA = 1000
 
 /** Vagas livres do período (yyyy-mm-dd). Antes da migração, devolve vazio. */
 export async function carregarVagas(unidadeId: string, inicio: string, fim: string): Promise<VagasDia[]> {
-    const { data, error } = await supabase
+    const consultar = (colunas: string) => supabase
         .from("agenda_vagas")
-        .select("data, vagas_livres, por_horario")
+        .select(colunas)
         .eq("unidade_id", unidadeId)
         .gte("data", inicio)
         .lte("data", fim)
         .order("data")
 
+    let { data, error } = await consultar("data, vagas_livres, por_horario, reservados_por_horario")
+    // Antes da migração 2026-12-18: sem a coluna dos reservados.
+    if (error?.code === "42703") ({ data, error } = await consultar("data, vagas_livres, por_horario"))
     if (error) {
         // Tabela ainda não criada: a tela segue sem a capacidade.
         if (error.code === "PGRST205" || error.code === "42P01") return []
         throw error
     }
-    return (data || []) as VagasDia[]
+    return (data || []) as unknown as VagasDia[]
 }
 
 /** Vagas livres do dia no turno. */
@@ -53,9 +62,17 @@ export function livresNoTurno(vagas: VagasDia, turno: Turno): number {
         .reduce((total, [horario, quantidade]) => total + (horarioNoTurno(horario, turno) ? Number(quantidade) : 0), 0)
 }
 
-export function calcularOcupacao(data: string, ocupadas: number, livres: number | null): OcupacaoDia {
+/** Horários reservados do dia no turno. */
+export function reservadosNoTurno(vagas: VagasDia, turno: Turno): number {
+    return Object.entries(vagas.reservados_por_horario ?? {})
+        .reduce((total, [horario, quantidade]) => total + (horarioNoTurno(horario, turno) ? Number(quantidade) : 0), 0)
+}
+
+/** agendados: que continuam na agenda; reservados: horários ocupados sem agendado próprio. */
+export function calcularOcupacao(data: string, agendados: number, livres: number | null, reservados = 0): OcupacaoDia {
+    const ocupadas = agendados + reservados
     const capacidade = livres === null ? null : livres + ocupadas
-    return { data, capacidade, ocupadas, livres, taxa: capacidade ? ocupadas / capacidade : null }
+    return { data, capacidade, ocupadas, reservados, livres, taxa: capacidade ? ocupadas / capacidade : null }
 }
 
 /** Dias de hoje até 4 dias úteis à frente (fim de semana incluído). */
@@ -104,7 +121,7 @@ export async function carregarAgendaFutura(unidadeId: string, turno: Turno): Pro
     return dias
         .map((data) => {
             const v = vagasPorDia.get(data)
-            return calcularOcupacao(data, ocupadasPorDia.get(data) ?? 0, v ? livresNoTurno(v, turno) : null)
+            return calcularOcupacao(data, ocupadasPorDia.get(data) ?? 0, v ? livresNoTurno(v, turno) : null, v ? reservadosNoTurno(v, turno) : 0)
         })
         .filter((d) => {
             const diaSemana = new Date(`${d.data}T12:00:00Z`).getUTCDay()

@@ -37,9 +37,8 @@ export const EXPORTA_DADOS_PADRAO: ExportaDadosPadrao[] = [
     { identificador: "aso_exames", nome: "ASO com Exames", uso: "Tipo do ASO e nome dos exames; na Gestão de ASO, os exames de cada funcionário.", modulos: ["recepcao", "totem", "aso"] },
     { identificador: "empresa_por_codigo", nome: "Cadastro de Empresas (por código)", uso: "CNPJ e razão social da empresa da ficha.", modulos: ["recepcao", "totem"] },
 
-    { identificador: "agendados_agenda", nome: "Listagem de funcionários com atendimento em uma agenda", uso: "Lista de agendados do dia.", modulos: ["agendamentos"] },
-    { identificador: "agendamentos_funcionario", nome: "Agendamentos Futuros do Funcionário", uso: "Horário e código de cada agendamento.", modulos: ["agendamentos"] },
-    { identificador: "pedido_exame", nome: "Pedido de Exame", uso: "Sequencial da ficha e busca por CPF.", modulos: ["agendamentos", "totem", "aso"] },
+    { identificador: "compromissos_agenda", nome: "Listagem de compromissos de funcionários", uso: "Agendados com horário, situação e sequencial da ficha; reservas ocupam a capacidade.", modulos: ["agendamentos"] },
+    { identificador: "pedido_exame", nome: "Pedido de Exame", uso: "Sequencial da ficha quando a agenda não traz, e busca por CPF.", modulos: ["agendamentos", "totem", "aso"] },
     { identificador: "horarios_livres", nome: "Horários Livres da Agenda", uso: "Vagas livres por dia: capacidade e ocupação da agenda.", modulos: ["agendamentos"] },
 
     { identificador: "cadastro_funcionario_cpf", nome: "Cadastro de funcionário por CPF (Busca avançada)", uso: "Confirma no SOC quem chega sem agendamento.", modulos: ["totem"] },
